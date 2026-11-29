@@ -7,6 +7,7 @@ import {agreement} from "../../src/docread/textlines";
 import {readDocument,textLine} from "../../src/docread/reconstruct";
 import {joinRules,scaleRules} from "../../src/docread/ruling";
 import {draftHoles,checkDraft,DraftHole} from "../../src/docread/draft";
+import {loggedN} from "./spt";
 
 const CONFIRMED=0.6;
 const pct=(v:number)=>`${Math.round(100*v)} %`;
@@ -68,9 +69,9 @@ function holeOut(h:DraftHole){
     position:x!==null&&y!==null?{x,y}:lat!==null&&lon!==null?{lat,lon}:null,
     ground_elevation:num(v.ground),final_depth:num(v.final),water_depth:num(v.water),
     layers:h.layers.map(l=>({top:num(l.from),base:num(l.to),description:l.description,unit:l.unit,principal:PRINCIPAL[l.unit]??"other",...(l.flag?{flag:l.flag}:{})})),
-    // Penetration in cm; n as a log prints it: the blows, scaled to 30 cm where the test went further or less far.
+    // Penetration in cm; n as a log prints it (spt.ts): the blows, scaled to 30 cm where the test stopped short.
     spt:(h.spt??[]).map(t=>{const depth=num(t.depth),blows=num(t.blows),mm=num(t.penetration),pen=mm===null?null:mm/10;
-      return {depth,blows,n:blows===null?null:pen===null||Math.abs(pen-30)<0.5?blows:Math.round(blows*30/pen),
+      return {depth,blows,n:loggedN(blows,pen),
         ...(pen!==null?{penetration_cm:pen}:{}),refusal:pen===null?(blows??0)>=50:pen<29.5}}).filter(t=>t.depth!==null&&t.blows!==null),
     rqd:(h.core?.runs??[]).filter(r=>r.rqd!==undefined).map(r=>({top:r.from??null,base:r.to??null,rqd:r.rqd,tcr:r.tcr??null,scr:r.scr??null})),
     core_pages:h.core?.pages??[]};
