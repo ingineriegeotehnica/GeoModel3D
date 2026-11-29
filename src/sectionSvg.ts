@@ -1,4 +1,5 @@
-import {GeoModel} from "./model";
+import {GeoModel,sampleModel} from "./model";
+import {materialColumn,type MaterialField} from "./materialField";
 import {Section,sectionRuns,joined} from "./section";
 import {toCsv} from "./io";
 import {SectionField,columnAt,withTheme,scaleLabel} from "./fields";
@@ -13,7 +14,11 @@ import {selectedGroundwater} from "./groundwater";
 // Along an alignment the section is a longitudinal profile by chainage, with the line's design levels; `marker` draws
 // a chainage on it.
 // `crossings` marks where the project's lines cross a straight section, with their design levels there.
-export interface SectionSvgOptions { width:number; height:number; theme?:"dark"|"light"; title?:boolean; legend?:boolean; buffer?:number; roundVe?:boolean; hidden?:ReadonlySet<string>; field?:SectionField; marker?:number; crossings?:Crossing[] }
+// `materials` draws the logged materials instead of the units (src/materialField.ts): each log as logged and, between the
+// logs, the material the nearest logs give at that elevation, paler where they disagree. Its lines are the surfaces of
+// the framework, which no log contradicts.
+export interface SectionMaterials { field:MaterialField; colors:ReadonlyMap<string,string> }
+export interface SectionSvgOptions { width:number; height:number; theme?:"dark"|"light"; title?:boolean; legend?:boolean; buffer?:number; roundVe?:boolean; hidden?:ReadonlySet<string>; field?:SectionField; marker?:number; crossings?:Crossing[]; materials?:SectionMaterials }
 
 const THEMES={
   dark:{bg:"#0b1620",text:"#d9edf5",muted:"#8aa2ae",grid:"rgba(160,190,200,.14)",line:"#e8f5ff",hole:"#0b1620",water:"#5aa9ff",nodata:"#26343e",design:"#ffffff",designFill:"rgba(255,255,255,.3)",marker:"#78c9df"},
@@ -46,10 +51,13 @@ const designName=(s:Section)=>s.alignment?.design?.some(d=>d.bottom!==undefined)
 // boreholes within the buffer projected onto the section line.
 export function sectionSvg(model:GeoModel,s:Section,o:SectionSvgOptions){
   const t=THEMES[o.theme??"dark"],W=o.width,H=o.height;
-  const shown=model.units.filter(u=>!o.hidden?.has(u.id)),design=s.alignment?.design;
+  const shown=model.units.filter(u=>!o.hidden?.has(u.id)),design=s.alignment?.design,mats=o.materials;
+  // The legend's swatches: the units, or the logged materials in the framework's order.
+  const keys=mats?mats.field.framework.units.flatMap(u=>u.materials).map(m=>({name:m,color:mats.colors.get(m)??"#999999"}))
+    :shown.map(u=>({name:u.name,color:u.color}));
   // Legend entries run left to right and wrap, each as wide as its name (about 6.2 px a character at 10.5 px); the
   // design levels of a line come last.
-  const entries=[...shown.map(u=>u.name),...(design?.length?[designName(s)]:[])];
+  const entries=[...keys.map(k=>k.name),...(design?.length?[designName(s)]:[])];
   const legendAt:Array<[number,number]>=[];
   let lx=0,row=0;
   for(const name of entries){
@@ -102,7 +110,7 @@ export function sectionSvg(model:GeoModel,s:Section,o:SectionSvgOptions){
   const runs=sectionRuns(s).filter(([a,b])=>b>a),span=(a:number,b:number)=>Array.from({length:b-a+1},(_,i)=>a+i);
   model.units.forEach((u,k)=>{
     if(o.hidden?.has(u.id))return;
-    const fill=field?t.nodata:u.color;
+    const fill=field||mats?t.nodata:u.color;
     for(const [a,b] of runs){
       if(span(a,b).every(j=>s.z[k][j]-s.z[k+1][j]<1e-9))continue;
       const top=span(a,b).map(j=>pt(j,k)),bottom=span(a,b).map(j=>pt(j,k+1)).reverse();
@@ -132,8 +140,35 @@ export function sectionSvg(model:GeoModel,s:Section,o:SectionSvgOptions){
     }
     out.push(`<clipPath id="${id}">${outline}</clipPath><g clip-path="url(#${id})" shape-rendering="crispEdges">${rects.join("")}</g>`);
   }
+  if(mats){
+    // Cells of about 4 px down each column, a band of one material each, clipped to the model. Above the framework's
+    // ground or below its base, the nearest band holds. A material that won less than 90 % of the nearby logs' vote is
+    // drawn paler, and palest under 60 %, in three steps so that the section does not streak.
+    const K=model.units.length,id=`materials-clip-${++clipIds}`,cell=Math.max(2,Math.min(5,pw/320)),step=cell*(z1-z0)/ph;
+    const outline=runs.map(([a,b])=>`<polygon points="${[...span(a,b).map(j=>pt(j,0)),...span(a,b).map(j=>pt(j,K)).reverse()].join(" ")}"/>`).join("");
+    const rects:string[]=[];
+    for(let x=Math.max(m.l,X(s.s[0]));x<Math.min(m.l+pw,X(s.s[s.s.length-1]));x+=cell){
+      const c=columnAt(s,s0+(x+cell/2-m.l)/pw*(s1-s0));
+      if(!c)continue;
+      const bands=materialColumn(mats.field,c.x,c.y,step);
+      bands.forEach((b,i)=>{
+        const y0=Y(i===0?Math.max(b.top,c.z[0]):b.top),y1=Y(i===bands.length-1?Math.min(b.base,c.z[K]):b.base);
+        if(y1-y0>0.05)rects.push(`<rect x="${x.toFixed(1)}" y="${y0.toFixed(1)}" width="${(cell+0.4).toFixed(1)}" height="${(y1-y0+0.4).toFixed(1)}" fill="${mats.colors.get(b.material)??"#999999"}" fill-opacity="${b.share>=0.9?1:b.share>=0.6?0.7:0.45}"/>`);
+      });
+    }
+    out.push(`<clipPath id="${id}">${outline}</clipPath><g clip-path="url(#${id})" shape-rendering="crispEdges">${rects.join("")}</g>`);
+    // The framework's own surfaces between the ground and the base.
+    const fm=mats.field.model,h=s.s.map((_,j)=>sampleModel(fm,s.x[j],s.y[j]));
+    for(let k=1;k<fm.units.length;k++)for(let j=0;j<s.s.length-1;j++){
+      const a=h[j],b=h[j+1];
+      if(!joined(s,j)||!a||!b)continue;
+      out.push(`<line x1="${X(s.s[j]).toFixed(2)}" y1="${Y(a[k]).toFixed(2)}" x2="${X(s.s[j+1]).toFixed(2)}" y2="${Y(b[k]).toFixed(2)}" stroke="${t.line}" stroke-opacity="0.7" stroke-width="0.9"><title>Top of ${esc(fm.units[k].name)}</title></line>`);
+    }
+  }
   s.z.forEach((_,k)=>{
     const last=k===s.z.length-1;
+    // With the materials, the layer-cake's contacts are not drawn: only the ground and the base.
+    if(mats&&k>0&&!last)return;
     for(let j=0;j<s.s.length-1;j++){
       if(!joined(s,j))continue;
       const known=s.observed[k][j]&&s.observed[k][j+1];
@@ -234,7 +269,7 @@ export function sectionSvg(model:GeoModel,s:Section,o:SectionSvgOptions){
   }
   out.push(`<rect x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" fill="none" stroke="${t.muted}" stroke-opacity="0.5"/>`);
   const axis=s.alignment?"Chainage (m)":narrow?"Distance (m)":"Distance along section (m)";
-  out.push(`<text x="${m.l+pw/2}" y="${m.t+ph+30}" text-anchor="middle" font-size="10.5" fill="${t.muted}">${axis} · V.E. ×${ve<10?ve.toFixed(1):Math.round(ve)} · dashed = inferred${s.water?narrow?" · blue = water":" · blue = water table":""}</text>`);
+  out.push(`<text x="${m.l+pw/2}" y="${m.t+ph+30}" text-anchor="middle" font-size="10.5" fill="${t.muted}">${axis} · V.E. ×${ve<10?ve.toFixed(1):Math.round(ve)} · ${mats?"pale = logs disagree":"dashed = inferred"}${s.water?narrow?" · blue = water":" · blue = water table":""}</text>`);
   if(field&&scale){
     // Colour bar: one swatch per band, with the band edges below.
     const n=scale.colors.length,bw=Math.min(36,Math.max(16,(pw*0.55)/n)),bx=m.l+pw-n*bw,by=m.t+ph+44+(keyed?16:0);
@@ -245,7 +280,7 @@ export function sectionSvg(model:GeoModel,s:Section,o:SectionSvgOptions){
   }
   out.push(`<text transform="translate(${m.l-44} ${m.t+ph/2}) rotate(-90)" text-anchor="middle" font-size="10.5" fill="${t.muted}">Elevation (m)</text>`);
   if(o.legend)entries.forEach((name,k)=>{
-    const lx=m.l+legendAt[k][0],ly=H-12-(legendRows-1-legendAt[k][1])*18,u=shown[k];
+    const lx=m.l+legendAt[k][0],ly=H-12-(legendRows-1-legendAt[k][1])*18,u=keys[k];
     const swatch=u?`fill="${u.color}"`:`fill="${t.designFill}" stroke="${t.design}" stroke-width="1"`;
     out.push(`<rect x="${lx}" y="${ly-9}" width="10" height="10" ${swatch}/><text x="${lx+15}" y="${ly}" font-size="10.5" fill="${t.text}">${esc(name)}</text>`);
   });

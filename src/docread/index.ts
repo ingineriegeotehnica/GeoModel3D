@@ -8,7 +8,7 @@
 // OCR on request: the document's logs are then read again.
 import {openPdf,openImage,pageText,PageText,Doc} from "./pdftext";
 import {scanReason} from "./pdfpage";
-import {readDocument} from "./reconstruct";
+import {readDocument,mapPages,type ColumnMapping} from "./reconstruct";
 import {selectReportPages} from "./pageSelection";
 import {readCollarSchedules,matchCollarSchedules} from "./collarSchedule";
 import {draftHoles,DraftHole} from "./draft";
@@ -25,7 +25,8 @@ const pct=(v:number)=>`${Math.round(100*v)} %`;
 const CONFIRMED=0.6;
 
 // What the reader keeps of each document for reading pages again: the pages as read, which were read by OCR and why.
-interface DocState { d:Doc; file:string; pages:PageText[]; selected:Set<number>; read:Set<number>; why:Map<number,string> }
+// `mappings`: the columns a reviewer pointed out, by page.
+interface DocState { d:Doc; file:string; pages:PageText[]; selected:Set<number>; read:Set<number>; why:Map<number,string>; mappings:Map<number,ColumnMapping> }
 
 export async function readPdfs(files:File[],host:ReviewHost){
   const review=createReview(host);
@@ -65,7 +66,7 @@ export async function readPdfs(files:File[],host:ReviewHost){
   // The logs of a document as read so far, for the review.
   const result=(doc:number,s:DocState)=>{
     s.pages.sort((a,b)=>a.page-b.page);
-    const r=readDocument(s.pages);
+    const r=readDocument(s.pages,{mappings:s.mappings});
     const rows=readCollarSchedules(s.pages),schedulePages=new Set(rows.map(row=>row.page));
     return {holes:draftHoles(doc,s.file,r.logs,s.read,s.why,matchCollarSchedules(r.logs,rows)),
       unread:r.unread.filter(u=>u.log||!schedulePages.has(u.page)).map(u=>({doc,page:u.page,id:u.id,error:u.error,log:u.log,text:!s.read.has(u.page)&&s.d.kind==="pdf"})) as Unread[],
@@ -90,7 +91,7 @@ export async function readPdfs(files:File[],host:ReviewHost){
     const selected=pdf?await selectReportPages(pdf,review):new Set([1]);
     if(!selected||review.closed)return;
     review.selectedPages(doc,selected);
-    const s:DocState={d,file:f.name,pages:[],selected,read:new Set(),why:new Map()};
+    const s:DocState={d,file:f.name,pages:[],selected,read:new Set(),why:new Map(),mappings:new Map()};
     states[doc]=s;
     // The pages to read by OCR, and those whose text OCR should confirm.
     const scan:number[]=[],doubt:number[]=[];
@@ -165,6 +166,35 @@ export async function readPdfs(files:File[],host:ReviewHost){
       s.read.add(page);s.why.set(page,"read by OCR on request");
       return result(doc,s);
     }finally{stopOcr()}
+  });
+  // Columns a reviewer pointed out: read on that page, and on every page of the document without a log of its own where
+  // the same columns give layers.
+  review.onMap({
+    lines:(doc,page)=>states[doc]?.pages.find(p=>p.page===page)?.lines,
+    suggest:async(doc,page,signal,progress)=>{
+      const source=states[doc]?.pages.find(p=>p.page===page);
+      if(!source?.lines.length)return {message:"Read this page by OCR to obtain text for a column check."};
+      const {suggestPageColumns}=await import("./columnSuggestion");
+      signal.throwIfAborted();
+      return suggestPageColumns(source,signal,progress);
+    },
+    read:async(doc,page,m,pageOnly)=>{
+      const s=states[doc];
+      if(!s)throw new Error("this document is no longer open");
+      if(!s.selected.has(page))throw new Error("this page was excluded from extraction");
+      if(pageOnly){
+        const mappings=new Map(s.mappings).set(page,m);
+        const checked=result(doc,{...s,mappings});
+        if(!checked.holes.some(h=>h.layout==="mapped"&&h.pages.includes(page)))
+          throw new Error("These columns could not be verified in the assembled borehole.");
+        s.mappings=mappings;
+        return checked;
+      }
+      const own=new Set(readDocument(s.pages).logs.flatMap(l=>l.pages));
+      for(const [n,c] of mapPages(s.pages.filter(p=>p.page!==page&&!own.has(p.page)),m))s.mappings.set(n,c);
+      s.mappings.set(page,m);
+      return result(doc,s);
+    }
   });
   review.show(holes,unread.sort((a,b)=>a.doc-b.doc||a.page-b.page),problems);
 }

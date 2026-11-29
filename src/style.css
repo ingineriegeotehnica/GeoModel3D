@@ -437,6 +437,10 @@ body[data-mode="input"] :is(.panel,.section-control,.section-view,.view-menu,.no
 .dr-view{min-width:0;min-height:0;display:flex;flex-direction:column;background:#e3e7eb}
 .dr-bar{display:flex;align-items:center;gap:6px;padding:6px 10px;background:var(--surface);border-bottom:1px solid var(--border)}
 .dr-bar button{padding:4px 10px}
+.dr-column-check{padding:5px 12px;background:var(--surface);border-bottom:1px solid var(--border);font-size:13px;max-height:38%;overflow:auto}
+.dr-column-check summary{cursor:pointer;color:var(--accent)}
+.dr-column-check p{margin:6px 0;overflow-wrap:anywhere}
+.dr-column-check button{margin:2px 4px 2px 0}
 .dr-pageno{color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dr-gap{flex:1}
 .dr-readby{color:var(--text-2);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -456,6 +460,8 @@ body[data-mode="input"] :is(.panel,.section-control,.section-view,.view-menu,.no
 .dr-box.flag{outline-color:rgba(201,133,0,.95);background:rgba(201,133,0,.14)}
 .dr-box.on{outline:2.5px solid var(--accent);background:rgba(31,111,209,.24);z-index:1}
 .dr-box.flag.on{outline-color:#c98500;background:rgba(201,133,0,.3)}
+.dr-box.map{outline-style:dashed;outline-color:rgba(31,111,209,.45);background:rgba(31,111,209,.04)}
+.dr-box.map:hover{background:rgba(31,111,209,.2)}
 .dr-page-note{margin:8px 0 0;text-align:center;color:var(--text-3)}
 .dr-page-note:empty{display:none}
 /* On a phone each layer is a card: its depths and unit, labelled, over its description. */

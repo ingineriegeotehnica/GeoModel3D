@@ -12,7 +12,8 @@ import {readCollarReview,collarReviewLabel} from "./correlationSummary";
 import {volumeGeometry} from "./volume";
 import {terrainOutside,convexHull,TerrainGrid} from "./terrain";
 import {computeSection,offsetRange,offsetThrough,principalAzimuth,Section,sectionRuns,joined,alongOf} from "./section";
-import {sectionSvg,sectionCsv,sectionFieldCsv,sectionTitle,chainageCsv,cptTraceWidths} from "./sectionSvg";
+import {sectionSvg,sectionCsv,sectionFieldCsv,sectionTitle,chainageCsv,cptTraceWidths,type SectionMaterials} from "./sectionSvg";
+import {modelMaterials,materialAt} from "./materialField";
 import {importFiles,toProjectJson,toBoreholeCsv,toTestsCsv,toCsv,decodeText,assignColors,toAlignmentCsv,toCptCsv} from "./io";
 import {cptAt,thinned,cptPlotScale} from "./cpt";
 import {cptBehaviour,layerUnits,sbtZone} from "./sbt";
@@ -116,6 +117,8 @@ let origin={x:0,y:0,z:0},extent=1,sectionBuffer=1;
 // the marker on that line, and `step` the step of its table by chainage.
 const view={azimuth:0,offset:0,ve:1,cut:false,flip:false,xray:false,exact:false,volumes:true,horizons:true,boreholes:true,cpts:true,labels:true,terrain:true,map:false,mapSource:"osm",panel:!compact(),hidden:new Set<string>(),field:"units",alignment:-1,chainage:0,step:10};
 let field:SectionField|null=null,weights:UnitWeight[]=[];
+// The logged materials, where the section shows them (view.field "materials").
+let materials:SectionMaterials|undefined;
 
 interface UnitMaterials { lit:THREE.MeshStandardNodeMaterial; flat:THREE.MeshBasicNodeMaterial }
 const volumeMeshes:Array<THREE.Mesh<THREE.BufferGeometry,THREE.Material>>=[];
@@ -615,7 +618,8 @@ const frameTop=()=>{const z=Math.max(...section.z[0]);return z+(z-model.base)*0.
 function updateSection(){
   const line=lineOf();
   section=line?alignmentSection(model,line,sectionBuffer):computeSection(model,{azimuth:view.azimuth,offset:view.offset},sectionBuffer);
-  field=view.field==="units"?null:sectionField(model,section,view.field);
+  field=view.field==="units"||view.field==="materials"?null:sectionField(model,section,view.field);
+  materials=view.field==="materials"?modelMaterials(model)??undefined:undefined;
   const s=section,n=s.s.length,lines:number[]=[];
   const p=(j:number,z:number)=>[s.x[j]-origin.x,s.y[j]-origin.y,z-origin.z];
   fence.geometry.dispose();
@@ -1318,7 +1322,7 @@ function renderSectionPanel(){
     return;
   }
   sectionView.querySelector(".section-name")!.textContent=section.alignment?sectionTitle(section):`Section A–A′ · ${String(view.azimuth).padStart(3,"0")}° · ${view.offset>=0?"+":""}${Math.round(view.offset)} m`;
-  sectionBody.innerHTML=sectionSvg(model,section,{width:sectionBody.clientWidth,height:sectionBody.clientHeight,theme:"light",title:false,buffer:sectionBuffer,hidden:view.hidden,field:field??undefined,marker:section.alignment?view.chainage:undefined,crossings});
+  sectionBody.innerHTML=sectionSvg(model,section,{width:sectionBody.clientWidth,height:sectionBody.clientHeight,theme:"light",title:false,buffer:sectionBuffer,hidden:view.hidden,field:field??undefined,marker:section.alignment?view.chainage:undefined,crossings,materials});
 }
 
 // The lines offered: straight, the project's alignments, and drawing or importing another.
@@ -1358,9 +1362,9 @@ function faceAcross(a:XY,b:XY,at:XY){
 
 // The fields offered for this model, and the colour key of the one shown.
 function renderFieldOptions(){
-  const fields=availableFields(model);
-  if(!fields.some(f=>f.key===view.field))view.field="units";
-  fieldSelect.innerHTML=`<option value="units">Units</option>`+fields.map(f=>`<option value="${esc(f.key)}"${f.key===view.field?" selected":""}>${esc(f.label)}</option>`).join("");
+  const fields=availableFields(model),logged=model.boreholes.some(b=>b.intervals.length>0);
+  if(view.field==="materials"?!logged:!fields.some(f=>f.key===view.field))view.field="units";
+  fieldSelect.innerHTML=`<option value="units">Units</option>`+(logged?`<option value="materials"${view.field==="materials"?" selected":""}>Logged materials</option>`:"")+fields.map(f=>`<option value="${esc(f.key)}"${f.key===view.field?" selected":""}>${esc(f.label)}</option>`).join("");
   fieldSelect.value=view.field;
 }
 function renderFieldLegend(){
@@ -1510,7 +1514,9 @@ function loadProject(p:GeoProject,importWarnings:string[]=[],keepView:boolean|"i
   model=nextModel;project=model.project;workspaceContext=context??undefined;
   if(!sampleProjects.includes(p))imported=project;
   weights=unitWeights(model);
-  if(!keepView){view.hidden.clear();view.field="units";view.alignment=-1}
+  // Logs read from documents open their sections on the logged materials: a layer-cake of material names would model
+  // every repeated material as another (src/materialField.ts).
+  if(!keepView){view.hidden.clear();view.field=project.evidence?.sources.length?"materials":"units";view.alignment=-1}
   if(view.alignment>=(p.alignments?.length??0))view.alignment=-1;
   // A line being drawn belongs to the site shown before.
   if(drawing){drawing=null;renderDraw()}
@@ -1657,7 +1663,7 @@ function exportAs(kind:string){
   if(kind==="boreholes")download(`${slug}-boreholes.csv`,toBoreholeCsv(project),"text/csv");
   if(kind==="tests")download(`${slug}-tests.csv`,toTestsCsv(project),"text/csv");
   if(kind==="cpts")download(`${slug}-cpts.csv`,toCptCsv(project),"text/csv");
-  if(kind==="svg")download(`${slug}-section-${tag}.svg`,sectionSvg(model,section,{width:1600,height:900,theme:"light",legend:true,buffer:sectionBuffer,roundVe:true,hidden:view.hidden,field:field??undefined,crossings}),"image/svg+xml");
+  if(kind==="svg")download(`${slug}-section-${tag}.svg`,sectionSvg(model,section,{width:1600,height:900,theme:"light",legend:true,buffer:sectionBuffer,roundVe:true,hidden:view.hidden,field:field??undefined,crossings,materials}),"image/svg+xml");
   if(kind==="section")download(`${slug}-section-${tag}.csv`,sectionCsv(model,section),"text/csv");
   if(kind==="field"){
     if(field)download(`${slug}-section-${tag}-${field.key}.csv`,sectionFieldCsv(model,section,field),"text/csv");
@@ -2192,7 +2198,8 @@ function sectionReadout(along:number,e:number){
   for(let i=0;i<model.units.length;i++)if(e<=c.z[i]+1e-6&&e>=c.z[i+1]-1e-6&&c.z[i]-c.z[i+1]>1e-9){k=i;break}
   if(k<0)return "";
   const st=model.project.groundwater?.mode==="as-of"&&!model.water?undefined:stressAt(c.z,c.water,weights,e),assumed=weights.some(w=>w.source==="assumed");
-  let html=`<b>${esc(model.units[k].name)}</b> · ${section.alignment?`chainage ${fmt(along,1)} m, `:""}${fmt(c.z[0]-e,1)} m deep, elevation ${fmt(e,1)} m`;
+  const mat=materials?materialAt(materials.field,c.x,c.y,e):null;
+  let html=`<b>${esc(mat?mat.material:model.units[k].name)}</b>${mat&&mat.share<0.995?` (${Math.round(100*mat.share)} % of the nearby logs)`:""} · ${section.alignment?`chainage ${fmt(along,1)} m, `:""}${fmt(c.z[0]-e,1)} m deep, elevation ${fmt(e,1)} m`;
   // Along a line, its design levels there and the cover above them.
   const d=section.alignment?designAt(section.alignment.design,along):{};
   if(d.top!==undefined)html+=`<span>${d.bottom!==undefined?`crown ${fmt(d.top,2)} m, invert ${fmt(d.bottom,2)} m, cover ${fmt(c.z[0]-d.top,1)} m`:`design level ${fmt(d.top,2)} m, ${fmt(c.z[0]-d.top,1)} m below ground`}</span>`;
