@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The PDF reader checks column headings, units and enclosing rules before using numbers as layer depths. It reads contacts beside the geological descriptions on logs with paired metric rulers, carries open beds across sheets and flags depths estimated from an unlabelled divider. Daily drilling and water-test schedules are excluded from the model. Engineering log headers can supply the printed borehole ID, collar elevation and grouped X/Y coordinates.
+
 - Sections can show the logged materials: every log as logged and, between the logs, the material the nearest logs give at the same elevation, paler where they disagree. The lines are the surfaces of a framework that no log contradicts: materials found above and below one another share a framework unit. Projects read from documents open their sections this way, because a layer-cake of material names models every repeated material as another. In leave-one-out tests, the logged materials matched 82.9 % of the held-out logged metres at Rotterdam against 66.8 % for the layer-cake (`scripts/material-field-eval.ts`).
 - Logs whose titles and headings no rule knows are read by their layout, in any language: a drawn log by its ruler with descriptions beside it, a table by a column of depths that increase down the page (bases, tops, ranges or From and To) beside a column of descriptions. A table carries on to the next sheet where its depths carry on. Where a page is still not read, Map columns in the review takes one tap on a depth and one on a description, and reads every page laid out alike the same way. Boreholes read either way are marked for checking against the page.
 
