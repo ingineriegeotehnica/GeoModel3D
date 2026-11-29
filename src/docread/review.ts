@@ -5,7 +5,7 @@
 // boreholes to the Input data tables, which check them again as typed data.
 import type {Doc} from "./pdftext";
 import {DraftHole,Check,FIELDS,Field,checkDraft,draftTables,captureDraftEvidence,evidenceField,unitFor,pageRanges,num} from "./draft";
-import {FEET_DEPTH_REASON,type TextLine} from "./reconstruct";
+import {FEET_DEPTH_REASON,type TextLine,type ColumnMapping} from "./reconstruct";
 import {clearedPositionFields,decideSchedule,drilledLengthIssue,drilledLengthRow,hasPendingSchedule,positionBasis,positionFields,rowSelectionIssue,scheduleValueLines,useDrilledLength} from "./reviewSchedule";
 import "./scheduleReview.css";
 import {lithologyRules,japaneseLithologyRules} from "../rules";
@@ -19,6 +19,8 @@ export interface Unread { doc:number; page:number; id?:string; error:string; sca
 // A page read by OCR, and why ("a scanned page", "unusable PDF text (2 % of it reads as words)").
 export interface OcrRead { doc:number; page:number; why:string }
 // Reads a page of a document by OCR on request, and gives the document's logs read again.
+// The columns a reviewer points out on a page: the page's lines to point at, and the document read again with them.
+export interface Mapper { lines(doc:number,page:number):TextLine[]|undefined; read(doc:number,page:number,m:ColumnMapping):ReturnType<Rereader> }
 export type Rereader=(doc:number,page:number)=>Promise<{holes:DraftHole[];unread:Unread[];ocr:OcrRead[]}>;
 
 const esc=(s:string)=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]!));
@@ -32,7 +34,9 @@ export function createReview(host:ReviewHost){
   let current=0,active="",edited=false,closed=false,ready=false,timer:ReturnType<typeof setTimeout>|undefined;
   const view={doc:0,page:1,zoom:0};
   let job:{cancel():void}|null=null,shown="",renderKey="",saving=false,busy=false;
-  let rereader:Rereader|null=null;
+  let rereader:Rereader|null=null,mapper:Mapper|null=null;
+  // Columns being pointed out on a page: its lines, and the depth tapped first.
+  let mapping:{doc:number;page:number;lines:TextLine[];depth?:TextLine}|null=null;
   // The pages read by OCR, by `doc#page`, and why.
   const ocrDone=new Map<string,string>();
   const selectedPages=new Map<number,Set<number>>();
@@ -48,14 +52,14 @@ export function createReview(host:ReviewHost){
 <div class="dr-main">
   <div class="dr-side"><div class="dr-checks"></div><div class="dr-tabs" role="tablist" aria-label="Boreholes read"></div><div class="dr-hole" role="tabpanel"></div><div class="dr-unread"></div></div>
   <div class="dr-view"><div class="dr-bar"><button class="dr-prev" aria-label="Previous page">‹</button><span class="dr-pageno"></span><button class="dr-next" aria-label="Next page">›</button>
-    <span class="dr-readby"></span><button class="dr-ocr" title="Read this page by OCR instead of its own text" hidden>Read by OCR</button>
+    <span class="dr-readby"></span><button class="dr-ocr" title="Read this page by OCR instead of its own text" hidden>Read by OCR</button><button class="dr-map" title="Tap a depth and then a description on this page; pages laid out alike are read the same way" hidden>Map columns</button>
     <span class="dr-gap"></span><button class="dr-zoom" data-zoom="-1" aria-label="Zoom out">−</button><button class="dr-zoom" data-zoom="0">Fit width</button><button class="dr-zoom" data-zoom="1" aria-label="Zoom in">+</button></div>
     <div class="dr-scroll"><div class="dr-sheet"><canvas></canvas><div class="dr-boxes"></div></div><p class="dr-page-note"></p></div></div>
 </div><datalist id="dr-units"></datalist>`;
   const $=<T extends Element>(s:string)=>el.querySelector<T&HTMLElement>(s)!;
   const sub=$(".dr-sub"),sayEl=$(".dr-say"),useButton=$<HTMLButtonElement>(".dr-use"),checksEl=$(".dr-checks"),tabs=$(".dr-tabs"),panel=$(".dr-hole"),unreadEl=$(".dr-unread");
   const scroller=$(".dr-scroll"),sheet=$(".dr-sheet"),boxes=$(".dr-boxes"),pageNo=$(".dr-pageno"),pageNote=$(".dr-page-note");
-  const readBy=$(".dr-readby"),ocrButton=$<HTMLButtonElement>(".dr-ocr");
+  const readBy=$(".dr-readby"),ocrButton=$<HTMLButtonElement>(".dr-ocr"),mapButton=$<HTMLButtonElement>(".dr-map");
   const say=(text:string)=>{sayEl.textContent=text};
 
   // ---------- the side: checks, boreholes, the borehole shown, pages not read ----------
@@ -176,8 +180,9 @@ ${notesForAll.size?`<ul>${[...notesForAll].map(n=>`<li>${esc(n)}</li>`).join("")
         parts.push(`<li>${esc(name)}${pages.length===1?"Page":"Pages"} ${pageRanges(pages)}: scanned, not read: ${esc(why)}.</li>`);
       }
       for(const u of logs)parts.push(`<li>${esc(name)}${go(u)}${u.id?` (${esc(u.id)})`:""}: looks like a log, but ${esc(u.error)}.${
-        u.text&&rereader&&u.error!==FEET_DEPTH_REASON?` <button class="dr-ocr-page" data-reread-doc="${i}" data-reread-page="${u.page}">Read by OCR</button>`:""}</li>`);
-      if(other.length)parts.push(`<li>${esc(name)}${other.length===1?"Page":"Pages"} ${pageRanges(other)}: no borehole log found.</li>`);
+        u.text&&rereader&&u.error!==FEET_DEPTH_REASON?` <button class="dr-ocr-page" data-reread-doc="${i}" data-reread-page="${u.page}">Read by OCR</button>`:""}${
+        mapper&&u.error!==FEET_DEPTH_REASON?` <button data-doc="${i}" data-page="${u.page}" data-map>Map columns</button>`:""}</li>`);
+      if(other.length)parts.push(`<li>${esc(name)}${other.length===1?"Page":"Pages"} ${pageRanges(other)}: no borehole log found${mapper?". If one is there, open the page and use Map columns":""}.</li>`);
     });
     const n=unread.length;
     // The pages read by OCR, grouped by why: a reason with a share in it ("2 % of it reads as words") gives the range.
@@ -235,6 +240,12 @@ ${notesForAll.size?`<ul>${[...notesForAll].map(n=>`<li>${esc(n)}</li>`).join("")
     readBy.textContent=excluded?"Excluded from extraction":by?`Read by OCR: ${by}`:"";
     ocrButton.hidden=excluded||!!by||!rereader||d.kind!=="pdf"||unread.some(u=>u.doc===view.doc&&u.page===view.page&&u.error===FEET_DEPTH_REASON);
     ocrButton.disabled=busy;
+    // Columns can be pointed out on a page with no borehole read from it.
+    if(mapping&&(mapping.doc!==view.doc||mapping.page!==view.page))mapping=null;
+    const readHere=holes.some(h=>h.doc===view.doc&&h.pages.includes(view.page));
+    mapButton.hidden=!mapper||excluded||readHere&&!mapping;
+    mapButton.textContent=mapping?"Stop mapping":"Map columns";
+    mapButton.disabled=busy;
     const size=sizes.get(key(view.doc,view.page))??{width:1275,height:1650};
     const fit=Math.max(240,scroller.clientWidth-24),css=Math.round(fit*(ZOOMS[view.zoom]??1));
     sheet.style.width=`${css}px`;
@@ -257,6 +268,13 @@ ${notesForAll.size?`<ul>${[...notesForAll].map(n=>`<li>${esc(n)}</li>`).join("")
   function drawBoxes(){
     const h=holes[current],size=sizes.get(key(view.doc,view.page));
     pageNote.textContent="";
+    // Pointing out columns: every line of the page can be tapped.
+    if(mapping&&mapping.doc===view.doc&&mapping.page===view.page){
+      const m=mapping;
+      boxes.innerHTML=size?m.lines.map((read,i)=>{const l=read.shown??read;return `<div class="dr-box map${read===m.depth?" on":""}" data-line="${i}" title="${esc(read.text)}" style="left:${(l.x0/size.width*100).toFixed(3)}%;top:${(l.y0/size.height*100).toFixed(3)}%;width:${((l.x1-l.x0)/size.width*100).toFixed(3)}%;height:${((l.y1-l.y0)/size.height*100).toFixed(3)}%"></div>`}).join(""):"";
+      pageNote.textContent=m.depth?"Now tap a description of a layer.":"Tap a depth written beside a layer: a base, a top or a range.";
+      return;
+    }
     if(!h||!size||h.doc!==view.doc){boxes.innerHTML="";return}
     const out:string[]=[];
     const box=(read:TextLine,k:string,flag:boolean,title:string)=>{
@@ -335,10 +353,12 @@ ${notesForAll.size?`<ul>${[...notesForAll].map(n=>`<li>${esc(n)}</li>`).join("")
   el.addEventListener("click",e=>{
     const t=e.target as HTMLElement,b=t.closest<HTMLButtonElement>("button");
     const boxEl=t.closest<HTMLElement>(".dr-box");
-    if(boxEl){go(current,boxEl.dataset.key!);return}
+    if(boxEl){if(boxEl.dataset.line!==undefined){void pick(Number(boxEl.dataset.line));return}go(current,boxEl.dataset.key!);return}
     if(!b)return;
     if(b.classList.contains("dr-cancel")){cancel();return}
     if(b.classList.contains("dr-ocr")){void reread(view.doc,view.page);return}
+    if(b.classList.contains("dr-map")){startMapping();return}
+    if(b.dataset.map!==undefined){view.doc=Number(b.dataset.doc);view.page=Number(b.dataset.page);mapping=null;startMapping();scroller.scrollTo({top:0});return}
     if(b.dataset.rereadPage){void reread(Number(b.dataset.rereadDoc),Number(b.dataset.rereadPage));return}
     if(b.classList.contains("dr-use")){void use();return}
     if(b.hasAttribute("data-depth-view")){setActive("d:final",true);return}
@@ -440,6 +460,55 @@ ${notesForAll.size?`<ul>${[...notesForAll].map(n=>`<li>${esc(n)}</li>`).join("")
     finally{busy=false;if(!closed){$(".dr-side").inert=false;renderChecks();showPage()}}
   }
 
+  // ---------- columns pointed out ----------
+
+  // A page whose log was not read: the reviewer taps a depth and then a description, and the document is read again with
+  // those two columns, on that page and on every page laid out alike.
+  function startMapping(){
+    if(!mapper||busy)return;
+    if(mapping){mapping=null;showPage();say("Mapping stopped.");return}
+    const lines=mapper.lines(view.doc,view.page);
+    if(!lines?.length){say("This page has no text to point at: read it by OCR first.");return}
+    mapping={doc:view.doc,page:view.page,lines};
+    showPage();
+    say("Tap a depth, then a description.");
+  }
+  const DEPTH=/^\s*\d+(?:[.,]\d+)?(?:\s*(?:-|–|—|~|〜|to)\s*\d+(?:[.,]\d+)?)?\s*(?:m\.?)?\s*$/i;
+  async function pick(i:number){
+    const m=mapping,l=m?.lines[i];
+    if(!m||!l||busy)return;
+    if(!m.depth){
+      if(!DEPTH.test(l.text)){say("That is not a depth: tap a number such as 2.40, or a range such as 1.20–2.40.");return}
+      m.depth=l;drawBoxes();say("Now tap a description.");return;
+    }
+    if(!/\p{L}/u.test(l.text)){say("Tap a line of description, with words in it.");return}
+    const size=sizes.get(key(m.doc,m.page));
+    if(size)await applyMapping({depth:{x0:m.depth.x0,x1:m.depth.x1},text:{x0:l.x0,x1:l.x1},width:size.width});
+  }
+  async function applyMapping(c:ColumnMapping){
+    const m=mapping;
+    if(!mapper||!m||busy)return;
+    const {doc,page}=m;
+    if(edited&&holes.some(h=>h.doc===doc)&&!confirm(`Read ${docs[doc].name} again with these columns? The corrections made to its boreholes are lost.`))return;
+    busy=true;$(".dr-side").inert=true;useButton.disabled=true;say(`Reading ${docs[doc].name} with these columns…`);
+    try{
+      const r=await mapper.read(doc,page,c);
+      if(closed)return;
+      holes=[...holes.filter(h=>h.doc<doc),...r.holes,...holes.filter(h=>h.doc>doc)];
+      unread=[...unread.filter(u=>u.doc!==doc),...r.unread].sort((a,b)=>a.doc-b.doc||a.page-b.page);
+      captureDraftEvidence(r.holes,sources,(d,p)=>sizes.get(key(d,p)));
+      const mapped=r.holes.filter(h=>h.layout==="mapped"),at=holes.findIndex(h=>h.doc===doc&&h.pages.includes(page));
+      // Where nothing was read, other lines can be pointed at.
+      mapping=at>=0?null:{doc,page,lines:m.lines};
+      busy=false;
+      renderAll();
+      if(at>=0)select(at);else showPage();
+      say(at>=0?`Read with these columns: ${plural(mapped.length,"borehole")} on ${plural(new Set(mapped.flatMap(h=>h.pages)).size,"page")}.`
+        :"Nothing could be read with these columns: tap another depth, then a description.");
+    }catch(err){if(!closed)say(`These columns could not be read: ${(err as Error).message}`)}
+    finally{busy=false;if(!closed){$(".dr-side").inert=false;renderChecks();showPage()}}
+  }
+
   // ---------- leaving ----------
 
   function cancel(){
@@ -534,6 +603,8 @@ ${notesForAll.size?`<ul>${[...notesForAll].map(n=>`<li>${esc(n)}</li>`).join("")
     ocrRead(read:OcrRead[]){for(const o of read)ocrDone.set(key(o.doc,o.page),o.why)},
     // How to read a page again by OCR, once all documents are read.
     onReread(f:Rereader){rereader=f},
+    // How to read a document again with columns pointed out on one of its pages.
+    onMap(f:Mapper){mapper=f},
     show(read:DraftHole[],notRead:Unread[],failed:string[]){
       holes=read;unread=notRead;problems=failed;ready=true;
       captureDraftEvidence(holes,sources,(doc,page)=>sizes.get(key(doc,page)));

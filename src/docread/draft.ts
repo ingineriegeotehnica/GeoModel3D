@@ -28,6 +28,8 @@ export interface DraftLayer { from:string; to:string; unit:string; description:s
 export interface DraftSpt { depth:string; blows:string; penetration:string; src:TextLine[] }
 export interface DraftHole {
   use:boolean; doc:number; file:string; pages:number[]; kind:"scale"|"table"; ocr:boolean; ocrWhy?:string; samples?:boolean; rangeLabels?:boolean;
+  // How a log without a recognised title or heading was read: by its layout, or by the columns pointed out (readColumns).
+  layout?:"found"|"mapped";
   core?:CoreSheet&{pages:number[]};
   values:Record<Field,string>; flags:Partial<Record<Field,string>>; src:Partial<Record<Field,TextLine>>;
   schedule?:DraftSchedule;
@@ -71,7 +73,7 @@ export function draftHoles(doc:number,file:string,logs:ReadLog[],scanned:Readonl
     if(log.groundFlag)flags.ground=log.groundFlag;
     if(log.waterFlag)flags.water=log.waterFlag;
     if(log.xyFlag){flags.x=log.xyFlag;flags.y=log.xyFlag}
-    const hole:DraftHole={use:true,doc,file,pages:log.pages,kind:log.kind,...(log.samples?{samples:true}:{}),...(log.rangeLabels?{rangeLabels:true}:{}),ocr:log.pages.some(p=>scanned.has(p)),
+    const hole:DraftHole={use:true,doc,file,pages:log.pages,kind:log.kind,...(log.samples?{samples:true}:{}),...(log.rangeLabels?{rangeLabels:true}:{}),...(log.layout?{layout:log.layout}:{}),ocr:log.pages.some(p=>scanned.has(p)),
       ...(reasons.length?{ocrWhy:reasons.join("; ")}:{}),...(log.core?{core:log.core}:{}),ocrPages:[...scanned],
       values:{id:log.src?.id?log.id??"":`Page ${log.pages[0]}`,x:text(log.x),y:text(log.y),lat:text(log.lat),lon:text(log.lon),
         ground:text(log.ground),final:text(log.final),water:text(log.water)},
@@ -180,6 +182,8 @@ export function checkDraft(holes:DraftHole[]):Check[]{
     const id=h.values.id.trim();
     if(hasPendingSchedule(h))add("error","Review the collar schedule. Choose a source row, keep the current fields, or exclude this borehole.",{field:"id"});
     if(h.schedule?.depthForId&&h.schedule.depthForId!==id)add("error",`Final depth was selected for ${h.schedule.depthForId}. Verify the borehole ID or enter the final depth for ${id}.`,{field:"final"});
+    if(h.layout)add("warn",h.layout==="mapped"?"Read with the columns you pointed out: check each depth and description against the page."
+      :"Read by its layout, as no log title or heading was recognised: check each depth and description against the page.");
     if(h.ocr)add("warn",`Read by OCR (${h.ocrWhy??"a scanned page"}): compare every value and description with the page.`);
     if(!id)add("error","No borehole ID: type its name.",{field:"id"});
     else if(named.get(id)!>1)add("error",`Another borehole is also named ${id}: rename one.`,{field:"id"});

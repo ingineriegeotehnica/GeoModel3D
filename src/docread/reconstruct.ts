@@ -36,6 +36,11 @@ export interface SptTest { depth:number; blows:number; penetration?:number; src:
 export interface PageLog extends LogHeader {
   printedBeds?:boolean; // Continuation rows verified against the first sheet’s metric columns.
   rangeLabels?:boolean;
+  // `layout`: read by the layout of the page alone ("found") or by the columns a reviewer pointed out ("mapped"), where no
+  // log title or heading was recognised (see readColumns). `openTop`: its first layer is taken to start at 0 m, as no
+  // depth is written above it; a sheet that carries a log on starts where the sheet before it ends.
+  layout?:"found"|"mapped";
+  openTop?:boolean;
   depthInFeet?:boolean;
   spt?:SptTest[];
   kind:"scale"|"table"; layers:ReadLayer[]; used:Set<TextLine>; flagged:number[]; bounds:number[];
@@ -45,6 +50,7 @@ export interface PageLog extends LogHeader {
 // `core`: the rock core logs of the borehole, by their pages: runs and the rock described, kept for the review.
 export interface ReadLog extends LogHeader {
   rangeLabels?:boolean;
+  layout?:"found"|"mapped";
   kind:"scale"|"table"; pages:number[]; layers:ReadLayer[]; flagged:number[]; samples?:boolean; spt?:SptTest[];
   core?:CoreSheet&{pages:number[]};
 }
@@ -814,7 +820,23 @@ function waterColumn(els:TextLine[],scale:DepthScale){
   return undefined;
 }
 
-export function rebuild(els:TextLine[],width:number,height=Infinity,rules:Rule[]=[],continuing=false):PageLog{
+// A drawn log in words no rule knows: whole-metre labels down a fair part of the page (as a log without a title needs)
+// with a column of text beside them whose lines spread over its depths, as descriptions do; a chart's axis has a few labels
+// near it, not a column of them.
+function rulerLog(els:TextLine[],scale:DepthScale,height:number){
+  const ys=scale.labels.map(e=>e.cy),tall=Math.min(height,Math.max(...els.map(e=>e.y1))-Math.min(...els.map(e=>e.y0)));
+  if(scale.kind==="decimals"||ys.length<4||Math.max(...ys)-Math.min(...ys)<0.15*tall)return false;
+  const top=Math.min(...ys)-Math.abs(scale.b),bottom=Math.max(...ys)+Math.abs(scale.b);
+  const text=els.filter(e=>letters(e.text)>=3&&!Number.isFinite(num(e.text))&&e.cy>=top&&e.cy<=bottom);
+  const lettersOf=(c:Column)=>c.els.reduce((s,e)=>s+letters(e.text),0);
+  const col=columns(text).sort((p,q)=>lettersOf(q)-lettersOf(p))[0];
+  if(!col||col.els.length<3||lettersOf(col)<40)return false;
+  const at=col.els.map(e=>scale.depthAt(e.cy)),range=scale.depthAt(Math.max(...ys))-scale.depthAt(Math.min(...ys));
+  return Math.max(...at)-Math.min(...at)>=0.4*range&&new Set(at.map(d=>Math.round(d))).size>=3;
+}
+// `byLayout`: a page without a log title or heading is still read where its ruler and descriptions make it a log (see
+// rulerLog); readDocument asks for that only of pages that no other reading took.
+export function rebuild(els:TextLine[],width:number,height=Infinity,rules:Rule[]=[],continuing=false,byLayout=false):PageLog{
   const title=titled(els),scale=depthScale(els,width)??(title?pairScale(els,width):null),head=header(els),evidence=logEvidence(els)||continuing;
   const empty=(error:string,looks:boolean):PageLog=>({...head,kind:"scale",layers:[],used:new Set(),flagged:[],bounds:[],texts:[],error,evidence:looks});
   if(!scale){const closing=evidence?closingText(els):undefined;return {...empty("no depth scale found",evidence),...(closing?{closing}:{})}}
@@ -825,7 +847,7 @@ export function rebuild(els:TextLine[],width:number,height=Infinity,rules:Rule[]
   // Numbers in a report's text or in a table of results can pass for a depth scale; a log page says it is one. Without
   // a title, its scale must be one too: four or more whole-metre labels (or ticks) down a fair part of the page, where
   // numbered headings of a report ("1.0", "1.1", "2.0") or a few rows of a table would otherwise do.
-  if(!evidence)return empty("no log title or description heading",false);
+  if(!evidence&&!(byLayout&&rulerLog(els,scale,height)))return empty("no log title or description heading",false);
   const ys=scale.labels.map(e=>e.cy),tall=Math.min(height,Math.max(...els.map(e=>e.y1))-Math.min(...els.map(e=>e.y0)));
   if(!title&&(scale.kind==="decimals"||ys.length<4||Math.max(...ys)-Math.min(...ys)<0.15*tall))return empty("no log title, and its numbers are no depth scale",false);
   // The water level in the borehole, on a Japanese form: a depth in the column headed 孔内水位 (its heading set one
@@ -1160,6 +1182,116 @@ export function rebuildTable(els:TextLine[],width:number):PageLog{
   return {...head,kind:"table",layers,used,flagged,bounds:layers.map(l=>l.to),texts:[],evidence:true};
 }
 
+// ---------- logs read by their layout ----------
+
+// A log whose words no rule knows is still laid out as one: a column of depths that increase down the page, beside a
+// column of descriptions. A ColumnMapping holds the two columns as a reviewer pointed them out on a page `width` wide.
+export interface ColumnBand { x0:number; x1:number }
+export interface ColumnMapping { depth:ColumnBand; text:ColumnBand; width:number }
+const scaleBand=(b:ColumnBand,from:number,to:number):ColumnBand=>from>0&&to>0&&Math.abs(from-to)>1e-6?{x0:b.x0*to/from,x1:b.x1*to/from}:b;
+const RANGE=/^(\d+(?:[.,]\d+)?)\s*(?:-|–|—|~|〜|to)\s*(\d+(?:[.,]\d+)?)\s*(?:m\.?)?$/i;
+interface DepthRow { from?:number; to:number; cy:number; els:TextLine[] }
+// Section numbers of a report (1.1, 1.2, 2.1…) also increase down a page beside text: one decimal each, the integer part
+// stepping up by one where the decimal starts again.
+const sectionNumbers=(rows:DepthRow[])=>rows.every(r=>r.els.length===1&&/^\d+\.\d$/.test(r.els[0].text.trim()))&&
+  rows.some((r,k)=>k>0&&Math.floor(r.to)===Math.floor(rows[k-1].to)+1&&r.to%1<rows[k-1].to%1);
+
+// The rows of depths in a column: a number, a range ("0.00–1.20"), or two numbers side by side (From and To), each deeper
+// than the row above; the longest such run is kept. A layout found without a reviewer takes decimals only, as depths are
+// written, so page and sample numbers are not taken for depths.
+function depthRows(els:TextLine[],band:ColumnBand,h0:number,decimals:boolean):DepthRow[]{
+  const pad=0.5*h0,inBand=(e:TextLine)=>e.cx>=band.x0-pad&&e.cx<=band.x1+pad;
+  const cells:DepthRow[]=[];
+  for(const e of els.filter(inBand)){
+    const t=e.text.trim(),r=RANGE.exec(t);
+    if(r){const a=Number(r[1].replace(",",".")),b=Number(r[2].replace(",","."));if(b>a)cells.push({from:a,to:b,cy:e.cy,els:[e]});continue}
+    const v=num(t);
+    if(Number.isFinite(v)&&v>=0&&v<=500&&(!decimals||/[.,]\d/.test(t)))cells.push({to:v,cy:e.cy,els:[e]});
+  }
+  cells.sort((p,q)=>p.cy-q.cy);
+  const rows:DepthRow[]=[];
+  for(const c of cells){
+    const last=rows[rows.length-1];
+    if(last&&Math.abs(c.cy-last.cy)<0.6*h0&&last.from===undefined&&c.from===undefined&&c.to>last.to)rows[rows.length-1]={from:last.to,to:c.to,cy:(last.cy+c.cy)/2,els:[...last.els,...c.els]};
+    else rows.push(c);
+  }
+  const best=rows.map(()=>1),prev=rows.map(()=>-1);
+  for(let i=0;i<rows.length;i++)for(let j=0;j<i;j++)
+    if(rows[i].to>rows[j].to&&(rows[i].from===undefined||rows[i].from!>=rows[j].to-0.05)&&best[j]+1>best[i]){best[i]=best[j]+1;prev[i]=j}
+  const run:DepthRow[]=[];
+  for(let end=best.indexOf(Math.max(0,...best));end>=0;end=prev[end])run.unshift(rows[end]);
+  return run;
+}
+
+// The layers of a column of depths and the descriptions beside it. The rows give each layer's base, or its top where the
+// first row is at 0 m, or both (a range, or From and To). A description belongs to the row it starts on, down to the next
+// row, as in a table; where depths are written at the bases of the layers they close, as on a drawn log, it lies above its
+// row instead: whichever describes more rows is kept. `text`: the column of descriptions, else the one with the most
+// letters beside the depths.
+export function readColumns(els:TextLine[],bands:{depth:ColumnBand;text?:ColumnBand},how:"found"|"mapped"):PageLog|null{
+  const h0=median(els.map(e=>e.y1-e.y0))||12,head=header(els);
+  const rows=depthRows(els,bands.depth,h0,how==="found");
+  if(rows.length<(how==="found"?3:2)||how==="found"&&sectionNumbers(rows))return null;
+  const ranged=rows.some(r=>r.from!==undefined),tops=!ranged&&rows[0].to<0.05,openTop=!ranged&&!tops;
+  const spans=ranged?rows.map((r,k)=>({from:r.from??rows[k-1].to,to:r.to,row:k}))
+    :tops?rows.slice(0,-1).map((r,k)=>({from:r.to,to:rows[k+1].to,row:k}))
+    :rows.map((r,k)=>({from:k?rows[k-1].to:0,to:r.to,row:k}));
+  // Read as tops, the last row opens the last layer, which ends at the final depth where the log gives one.
+  if(tops&&head.final!==undefined&&head.final>rows[rows.length-1].to+0.01)spans.push({from:rows[rows.length-1].to,to:head.final,row:rows.length-1});
+  if(!spans.length)return null;
+  const pad=0.5*h0,step=median(rows.slice(1).map((r,k)=>r.cy-rows[k].cy))||3*h0;
+  const top=rows[0].cy-step,bottom=rows[rows.length-1].cy+step,dx0=bands.depth.x0-pad,dx1=bands.depth.x1+pad;
+  const words=els.filter(e=>letters(e.text)>=2&&!Number.isFinite(num(e.text))&&!RANGE.test(e.text.trim())&&e.cy>=top&&e.cy<=bottom&&(e.x1<dx0||e.x0>dx1));
+  const lettersOf=(c:Column)=>c.els.reduce((s,e)=>s+letters(e.text),0),tb=bands.text;
+  const col=tb?words.filter(e=>e.cx>=tb.x0-pad&&e.cx<=tb.x1+pad):columns(words).sort((p,q)=>lettersOf(q)-lettersOf(p))[0]?.els??[];
+  const lines=[...col].sort((p,q)=>p.cy-q.cy);
+  const assign=(drawn:boolean)=>spans.map(s=>{
+    const y=rows[s.row].cy,y0=drawn?(s.row?rows[s.row-1].cy+0.6*h0:top):y-0.6*h0;
+    const y1=drawn?y+0.6*h0:s.row+1<rows.length?rows[s.row+1].cy-0.6*h0:bottom;
+    return lines.filter(e=>e.cy>=y0&&e.cy<y1);
+  });
+  const filled=(t:TextLine[][])=>t.filter(x=>x.length).length,table=assign(false),drawn=openTop?assign(true):table;
+  const text=filled(drawn)>filled(table)?drawn:table;
+  if(filled(text)<(how==="found"?Math.max(2,0.6*spans.length):1))return null;
+  const layers:ReadLayer[]=spans.map((s,k)=>({from:s.from,to:s.to,description:text[k].map(e=>clean(e.text)).filter(Boolean).join(" "),src:[...rows[s.row].els,...text[k]]}));
+  return {...head,kind:"table",layers,used:new Set([...rows.flatMap(r=>r.els),...text.flat()]),flagged:[],bounds:layers.map(l=>l.to),texts:[],
+    evidence:true,layout:how,...(openTop?{openTop:true}:{top:spans[0].from})};
+}
+// A table no heading names: each column of decimal depths is tried with the column of text beside it, and the reading
+// that describes most rows kept.
+export function laidOutTable(els:TextLine[]):PageLog|null{
+  const depths=els.filter(e=>{const t=e.text.trim();return /^\d{1,3}[.,]\d{1,3}$/.test(t)||RANGE.test(t)});
+  let best:PageLog|null=null;
+  const described=(l:PageLog)=>l.layers.filter(x=>x.description).length;
+  for(const c of columns(depths).filter(c=>c.els.length>=3)){
+    const log=readColumns(els,{depth:{x0:c.x0,x1:c.x1}},"found");
+    if(log&&(!best||described(log)>described(best)))best=log;
+  }
+  return best;
+}
+// The pages a reviewer's columns read: each page not in `skip` where the same two columns, scaled to its width, give
+// layers, so that the sheets of a report laid out alike are read alike.
+export function mapPages(pages:readonly PageLines[],mapping:ColumnMapping,skip:ReadonlySet<number>=new Set()){
+  const out=new Map<number,ColumnMapping>();
+  for(const p of pages){
+    if(skip.has(p.page))continue;
+    const m={depth:scaleBand(mapping.depth,mapping.width,p.width),text:scaleBand(mapping.text,mapping.width,p.width),width:p.width};
+    if(readColumns(p.lines,m,"mapped")?.layers.length)out.set(p.page,m);
+  }
+  return out;
+}
+// Where the usual reading finds no log, the page's layout is tried (see readColumns): not on a page that the usual
+// reading takes for something else (a section, an interpretation, a predicted stratigraphy).
+const LAYOUT_RETRY=new Set(["no log title or description heading","no depth scale found","no log title, and its numbers are no depth scale",
+  "no layers found","no rows of depths under the From and To headings"]);
+
+// A page no other reading took, read by its layout: a drawn log by its ruler and descriptions, else a table laid out as a
+// log. Nothing where neither gives layers.
+export function readLayout(els:TextLine[],width:number,height:number,rules:Rule[]=[]):PageLog[]{
+  const drawn=rebuild(els,width,height,rules,false,true),log=drawn.layers.length?{...drawn,layout:"found" as const}:laidOutTable(els);
+  return log?[hasFeetDepth(els)?{...log,depthInFeet:true}:log]:[];
+}
+
 // ---------- pages and documents ----------
 
 // A page may hold several logs, one below the other, each under its own title ("BORE / DRILL LOG"): each part is read on
@@ -1186,7 +1318,12 @@ export function isDovInterpretationPage(lines:readonly string[]):boolean{
     lines.some(s=>/^(?:in)?formele stratigrafie\b/i.test(s.trim()))&&
     !lines.some(s=>/^(?:lithologische beschrijving\b|boring$|proefnummer\s*:)/i.test(s.trim()));
 }
-export function readPage(els:TextLine[],width:number,height:number,rules:Rule[]=[],continuing=false):PageLog[]{
+export function readPage(els:TextLine[],width:number,height:number,rules:Rule[]=[],continuing=false,mapping?:ColumnMapping):PageLog[]{
+  // The columns a reviewer pointed out read the page as one log, where they give layers.
+  if(mapping){
+    const m=readColumns(els,{depth:scaleBand(mapping.depth,mapping.width,width),text:scaleBand(mapping.text,mapping.width,width)},"mapped");
+    if(m)return [hasFeetDepth(els)?{...m,depthInFeet:true}:m];
+  }
   const starts:number[]=[];
   for(const e of els.filter(e=>LOG_TITLE.test(e.text)).sort((p,q)=>p.cy-q.cy))if(!starts.length||e.cy-starts[starts.length-1]>0.3*height)starts.push(e.cy);
   // Logs without a title, two to a page: the first label of a header ("NUMBER:", "BORING NO.:") repeated further down
@@ -1224,6 +1361,7 @@ export function joinPages(pages:Array<PageLog&{page:number}>):ReadLog{
     final:fin?.final,waterFlag:water?.waterFlag,xyFlag:xy?.xyFlag,groundFlag:ground?.groundFlag,src};
   const at=pages.map(p=>p.page),end=pages[pages.length-1],close=pages.length>1&&end.closing?end:undefined;
   const log=joinBody(close?pages.slice(0,-1):pages,head,at,fin?.final);
+  if(pages.some(p=>p.layout))log.layout=pages.some(p=>p.layout==="mapped")?"mapped":"found";
   const to=log.layers.at(-1)?.to;
   if(close&&!log.samples&&to!==undefined&&head.final!==undefined&&head.final>to+0.05){
     log.layers.push({from:to,to:head.final,description:close.closing!.description,flagged:true,src:close.closing!.src,
@@ -1333,9 +1471,10 @@ export function upright(p:PageLines):PageLines{
   const cw=turn(true),ccw=turn(false),a=layers(cw),b=layers(ccw),own=layers(p);
   return a>=b?(a>own?cw:p):(b>own?ccw:p);
 }
-export function readDocument(pages:PageLines[]){
+// `mappings`: the columns a reviewer pointed out, by page (see mapPages).
+export function readDocument(pages:PageLines[],options:{mappings?:ReadonlyMap<number,ColumnMapping>}={}){
   const turned=pages.map(p=>upright({...p,lines:p.lines.map(l=>({...l,page:p.page}))}));
-  const read=turned.map(p=>readPage(p.lines,p.width,p.height,p.rules).map(log=>({...log,page:p.page})));
+  const read=turned.map(p=>readPage(p.lines,p.width,p.height,p.rules,false,options.mappings?.get(p.page)).map(log=>({...log,page:p.page})));
   const strips=turned.map(metricStrip);
   // A sheet with a depth scale but no title or headings, after a sheet with a log, may be that log's next sheet: read
   // as one, it is kept where its scale carries on below the log before it.
@@ -1349,6 +1488,12 @@ export function readDocument(pages:PageLines[]){
     if(again[0]?.layers.length&&again[0].top!==undefined&&again[0].top>=last-1)read[i]=again;
   }
   recoverMetricStrips(turned,read,strips);
+  // The pages still without a log, as no title, heading or sheet before them made them one, by their layout.
+  for(let i=0;i<turned.length;i++){
+    if(!read[i].length||read[i].some(x=>x.layers.length||x.core||x.closing)||!read[i].every(x=>LAYOUT_RETRY.has(x.error??"")))continue;
+    const laid=readLayout(turned[i].lines,turned[i].width,turned[i].height,turned[i].rules).map(log=>({...log,page:turned[i].page}));
+    if(laid.length)read[i]=laid;
+  }
   const parts=read.flat();
   const logIds=new Set(parts.filter(p=>!p.core&&p.layers.length&&p.id).map(p=>sameId(p.id)));
   const cores=parts.filter(p=>p.core&&p.id&&logIds.has(sameId(p.id))),corePages=new Set(cores.map(p=>p.page));
@@ -1372,8 +1517,15 @@ export function readDocument(pages:PageLines[]){
       continue;
     }
     const last=groups[groups.length-1];
-    const g=part.id?groups.find(g=>sameId(g.id)===sameId(part.id)&&next(g,part.page)&&deeper(g,part))
+    let g=part.id?groups.find(g=>sameId(g.id)===sameId(part.id)&&next(g,part.page)&&deeper(g,part))
       :part.kind==="scale"&&last&&last.pages[last.pages.length-1].kind==="scale"&&next(last,part.page)&&deeper(last,part)?last:undefined;
+    // A table read by its layout, with no ID, carries on the table on the page before where its depths carry on below
+    // it; its first layer then starts where that table ends.
+    const end=last?Math.max(...last.pages.flatMap(p=>p.layers.map(l=>l.to))):0;
+    if(!g&&!part.id&&part.layout&&last&&next(last,part.page)&&last.pages.every(p=>p.kind==="table")&&part.layers[0].to>end+0.05){
+      g=last;
+      if(part.openTop)part.layers[0]={...part.layers[0],from:end};
+    }
     if(g)g.pages.push(part);else groups.push({id:part.id??`page ${part.page}`,pages:[part]});
   }
   // Pages in order of their sheet numbers where every page gives one; else in their order in the document.

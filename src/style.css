@@ -456,6 +456,8 @@ body[data-mode="input"] :is(.panel,.section-control,.section-view,.view-menu,.no
 .dr-box.flag{outline-color:rgba(201,133,0,.95);background:rgba(201,133,0,.14)}
 .dr-box.on{outline:2.5px solid var(--accent);background:rgba(31,111,209,.24);z-index:1}
 .dr-box.flag.on{outline-color:#c98500;background:rgba(201,133,0,.3)}
+.dr-box.map{outline-style:dashed;outline-color:rgba(31,111,209,.45);background:rgba(31,111,209,.04)}
+.dr-box.map:hover{background:rgba(31,111,209,.2)}
 .dr-page-note{margin:8px 0 0;text-align:center;color:var(--text-3)}
 .dr-page-note:empty{display:none}
 /* On a phone each layer is a card: its depths and unit, labelled, over its description. */
