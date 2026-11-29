@@ -93,7 +93,7 @@ export function frameworkProject(logs:readonly MaterialLog[],units:readonly Unit
 // Where a log is read for a point of a framework unit elsewhere: at the same elevation ("elevation", for flat-lying
 // beds), the same fraction of the unit's thickness ("proportional", conformable to both its top and base) or the same
 // depth below the unit's top ("top"). Elevation is the default: in leave-one-out tests on the Rotterdam and Sakae sites
-// and five Tochigi projects it predicted the held-out logs best inside the outline of the others
+// it predicted the held-out logs best inside the outline of the others
 // (scripts/material-field-eval.ts).
 export type FieldMode="proportional"|"top"|"elevation";
 // `units`: the project's own framework, in stratigraphic order; each interval then names its unit. Without it, the
