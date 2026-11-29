@@ -171,10 +171,25 @@ export async function readPdfs(files:File[],host:ReviewHost){
   // the same columns give layers.
   review.onMap({
     lines:(doc,page)=>states[doc]?.pages.find(p=>p.page===page)?.lines,
-    read:async(doc,page,m)=>{
+    suggest:async(doc,page,signal,progress)=>{
+      const source=states[doc]?.pages.find(p=>p.page===page);
+      if(!source?.lines.length)return {message:"Read this page by OCR to obtain text for a column check."};
+      const {suggestPageColumns}=await import("./columnSuggestion");
+      signal.throwIfAborted();
+      return suggestPageColumns(source,signal,progress);
+    },
+    read:async(doc,page,m,pageOnly)=>{
       const s=states[doc];
       if(!s)throw new Error("this document is no longer open");
       if(!s.selected.has(page))throw new Error("this page was excluded from extraction");
+      if(pageOnly){
+        const mappings=new Map(s.mappings).set(page,m);
+        const checked=result(doc,{...s,mappings});
+        if(!checked.holes.some(h=>h.layout==="mapped"&&h.pages.includes(page)))
+          throw new Error("These columns could not be verified in the assembled borehole.");
+        s.mappings=mappings;
+        return checked;
+      }
       const own=new Set(readDocument(s.pages).logs.flatMap(l=>l.pages));
       for(const [n,c] of mapPages(s.pages.filter(p=>p.page!==page&&!own.has(p.page)),m))s.mappings.set(n,c);
       s.mappings.set(page,m);

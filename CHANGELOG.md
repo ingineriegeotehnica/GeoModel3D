@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Check columns with Qwen** in the document review asks the local model to identify geological depths and descriptions on the current page. The reader shows source examples, checks the proposed columns against the page and lets the reviewer apply a supported selection to that page.
+
 - The PDF reader checks column headings, units and enclosing rules before using numbers as layer depths. It reads contacts beside the geological descriptions on logs with paired metric rulers, carries open beds across sheets and flags depths estimated from an unlabelled divider. Daily drilling and water-test schedules are excluded from the model. Engineering log headers can supply the printed borehole ID, collar elevation and grouped X/Y coordinates.
 
 - Sections can show the logged materials: every log as logged and, between the logs, the material the nearest logs give at the same elevation, paler where they disagree. The lines are the surfaces of a framework that no log contradicts: materials found above and below one another share a framework unit. Projects read from documents open their sections this way, because a layer-cake of material names models every repeated material as another. In leave-one-out tests, the logged materials matched 82.9 % of the held-out logged metres at Rotterdam against 66.8 % for the layer-cake (`scripts/material-field-eval.ts`).

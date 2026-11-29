@@ -4,6 +4,7 @@
 // until they are edited or confirmed. The checks run as values are edited, and "Use these boreholes" hands the
 // boreholes to the Input data tables, which check them again as typed data.
 import type {Doc} from "./pdftext";
+import {reviewQwenColumns,type SuggestColumns} from "./reviewQwenColumns";
 import {DraftHole,Check,FIELDS,Field,checkDraft,draftTables,captureDraftEvidence,evidenceField,unitFor,pageRanges,num} from "./draft";
 import {FEET_DEPTH_REASON,type TextLine,type ColumnMapping} from "./reconstruct";
 import {clearedPositionFields,decideSchedule,drilledLengthIssue,drilledLengthRow,hasPendingSchedule,positionBasis,positionFields,rowSelectionIssue,scheduleValueLines,useDrilledLength} from "./reviewSchedule";
@@ -20,7 +21,11 @@ export interface Unread { doc:number; page:number; id?:string; error:string; sca
 export interface OcrRead { doc:number; page:number; why:string }
 // Reads a page of a document by OCR on request, and gives the document's logs read again.
 // The columns a reviewer points out on a page: the page's lines to point at, and the document read again with them.
-export interface Mapper { lines(doc:number,page:number):TextLine[]|undefined; read(doc:number,page:number,m:ColumnMapping):ReturnType<Rereader> }
+export interface Mapper {
+  lines(doc:number,page:number):TextLine[]|undefined;
+  read(doc:number,page:number,m:ColumnMapping,pageOnly?:boolean):ReturnType<Rereader>;
+  suggest?:SuggestColumns;
+}
 export type Rereader=(doc:number,page:number)=>Promise<{holes:DraftHole[];unread:Unread[];ocr:OcrRead[]}>;
 
 const esc=(s:string)=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]!));
@@ -54,6 +59,7 @@ export function createReview(host:ReviewHost){
   <div class="dr-view"><div class="dr-bar"><button class="dr-prev" aria-label="Previous page">‹</button><span class="dr-pageno"></span><button class="dr-next" aria-label="Next page">›</button>
     <span class="dr-readby"></span><button class="dr-ocr" title="Read this page by OCR instead of its own text" hidden>Read by OCR</button><button class="dr-map" title="Tap a depth and then a description on this page; pages laid out alike are read the same way" hidden>Map columns</button>
     <span class="dr-gap"></span><button class="dr-zoom" data-zoom="-1" aria-label="Zoom out">−</button><button class="dr-zoom" data-zoom="0">Fit width</button><button class="dr-zoom" data-zoom="1" aria-label="Zoom in">+</button></div>
+    <div class="dr-column-check" hidden></div>
     <div class="dr-scroll"><div class="dr-sheet"><canvas></canvas><div class="dr-boxes"></div></div><p class="dr-page-note"></p></div></div>
 </div><datalist id="dr-units"></datalist>`;
   const $=<T extends Element>(s:string)=>el.querySelector<T&HTMLElement>(s)!;
@@ -61,6 +67,11 @@ export function createReview(host:ReviewHost){
   const scroller=$(".dr-scroll"),sheet=$(".dr-sheet"),boxes=$(".dr-boxes"),pageNo=$(".dr-pageno"),pageNote=$(".dr-page-note");
   const readBy=$(".dr-readby"),ocrButton=$<HTMLButtonElement>(".dr-ocr"),mapButton=$<HTMLButtonElement>(".dr-map");
   const say=(text:string)=>{sayEl.textContent=text};
+  const columnReview=reviewQwenColumns($(".dr-column-check"),async(doc,page,c)=>{
+    if(!mapper||busy||saving||closed||view.doc!==doc||view.page!==page)return;
+    await applyMapping(c,{doc,page,lines:mapper.lines(doc,page)??[]},true);
+  });
+  closing.push(columnReview.close);
 
   // ---------- the side: checks, boreholes, the borehole shown, pages not read ----------
 
@@ -246,6 +257,7 @@ ${notesForAll.size?`<ul>${[...notesForAll].map(n=>`<li>${esc(n)}</li>`).join("")
     mapButton.hidden=!mapper||excluded||readHere&&!mapping;
     mapButton.textContent=mapping?"Stop mapping":"Map columns";
     mapButton.disabled=busy;
+    columnReview.show(view.doc,view.page,mapper?.suggest,ready&&!excluded&&!busy&&!saving&&!mapping);
     const size=sizes.get(key(view.doc,view.page))??{width:1275,height:1650};
     const fit=Math.max(240,scroller.clientWidth-24),css=Math.round(fit*(ZOOMS[view.zoom]??1));
     sheet.style.width=`${css}px`;
@@ -485,25 +497,35 @@ ${notesForAll.size?`<ul>${[...notesForAll].map(n=>`<li>${esc(n)}</li>`).join("")
     const size=sizes.get(key(m.doc,m.page));
     if(size)await applyMapping({depth:{x0:m.depth.x0,x1:m.depth.x1},text:{x0:l.x0,x1:l.x1},width:size.width});
   }
-  async function applyMapping(c:ColumnMapping){
-    const m=mapping;
+  async function applyMapping(c:ColumnMapping,m=mapping,pageOnly=false){
     if(!mapper||!m||busy)return;
     const {doc,page}=m;
-    if(edited&&holes.some(h=>h.doc===doc)&&!confirm(`Read ${docs[doc].name} again with these columns? The corrections made to its boreholes are lost.`))return;
+    if(edited&&holes.some(h=>h.doc===doc)&&!confirm(pageOnly
+      ?`Apply these columns to page ${page}? This replaces corrections on boreholes whose source pages change or include this page.`
+      :`Read ${docs[doc].name} again with these columns? The corrections made to its boreholes are lost.`))return;
     busy=true;$(".dr-side").inert=true;useButton.disabled=true;say(`Reading ${docs[doc].name} with these columns…`);
     try{
-      const r=await mapper.read(doc,page,c);
+      const r=await mapper.read(doc,page,c,pageOnly);
       if(closed)return;
-      holes=[...holes.filter(h=>h.doc<doc),...r.holes,...holes.filter(h=>h.doc>doc)];
+      if(pageOnly)columnReview.close();
+      // Preserve edits on unrelated holes with the same source pages and header.
+      const other=pageOnly?holes.filter(h=>h.doc===doc&&!h.pages.includes(page)):[];
+      const fresh:DraftHole[]=[];
+      const next=r.holes.map(h=>{
+        const i=h.pages.includes(page)?-1:other.findIndex(old=>old.pages.join(",")===h.pages.join(",")&&old.src.id?.cx===h.src.id?.cx&&old.src.id?.cy===h.src.id?.cy);
+        if(i>=0)return other.splice(i,1)[0];
+        fresh.push(h);return h;
+      });
+      holes=[...holes.filter(h=>h.doc<doc),...next,...holes.filter(h=>h.doc>doc)];
       unread=[...unread.filter(u=>u.doc!==doc),...r.unread].sort((a,b)=>a.doc-b.doc||a.page-b.page);
-      captureDraftEvidence(r.holes,sources,(d,p)=>sizes.get(key(d,p)));
+      captureDraftEvidence(fresh,sources,(d,p)=>sizes.get(key(d,p)));
       const mapped=r.holes.filter(h=>h.layout==="mapped"),at=holes.findIndex(h=>h.doc===doc&&h.pages.includes(page));
       // Where nothing was read, other lines can be pointed at.
-      mapping=at>=0?null:{doc,page,lines:m.lines};
+      mapping=at>=0||pageOnly?null:{doc,page,lines:m.lines};
       busy=false;
       renderAll();
       if(at>=0)select(at);else showPage();
-      say(at>=0?`Read with these columns: ${plural(mapped.length,"borehole")} on ${plural(new Set(mapped.flatMap(h=>h.pages)).size,"page")}.`
+      say(at>=0&&pageOnly?`Applied the reviewed Qwen column selection to page ${page}.`:at>=0?`Read with these columns: ${plural(mapped.length,"borehole")} on ${plural(new Set(mapped.flatMap(h=>h.pages)).size,"page")}.`
         :"Nothing could be read with these columns: tap another depth, then a description.");
     }catch(err){if(!closed)say(`These columns could not be read: ${(err as Error).message}`)}
     finally{busy=false;if(!closed){$(".dr-side").inert=false;renderChecks();showPage()}}

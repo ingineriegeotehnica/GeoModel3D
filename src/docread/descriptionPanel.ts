@@ -5,7 +5,7 @@ import {isVertical,type Rule,xAt,yAt} from "./ruling";
 // description column. Other panels on the same sheet have their own test depths.
 // Locate the description cell between the two copies of the borehole depth axis.
 type Entry={line?:TextLine;text?:string;base?:number;why?:string};
-export interface DescriptionPanel { first:number;last:number;step:number;entries:Entry[];completed:boolean }
+export interface DescriptionPanel { first:number;last:number;step:number;entries:Entry[];completed:boolean;heading:TextLine;axis:TextLine;rightAxis:TextLine }
 const axis=/^depth\s*\(\s*m\s*\)$/i;
 const material=/^(?:(?:general|geological|material|soil|rock|litholog(?:ic|ical))\s+description|description (?:of|and) (?:strata|materials?|soils?|rocks?)|lithology)$/i;
 const completion=/^(?:bore\s*hole|hole|boring)\s+(?:complet{1,2}ed|terminated|ended)\s+at\s+(\d+(?:[.,]\d+)?)\s*m\b/i;
@@ -100,7 +100,7 @@ export function descriptionPanel(lines:TextLine[],rules:Rule[]):DescriptionPanel
     contacts.push({y:cut,entry:{base,why:"Estimated from a divider in the material description column and the depth ruler. Check the printed contact."}});
   }
   const entries=[...notes,...contacts].sort((a,b)=>a.y-b.y).map(e=>e.entry);
-  return {first,last,step,entries,completed:!!end};
+  return {first,last,step,entries,completed:!!end,heading,axis:left,rightAxis:right};
 }
 
 export function panelLayers(panels:DescriptionPanel[]):ReadLayer[]{

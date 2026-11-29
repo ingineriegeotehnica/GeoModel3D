@@ -77,7 +77,7 @@ const isDecimal=(e:TextLine)=>/[.,]\d/.test(e.text)&&Number.isFinite(num(e.text)
 interface Column { x0:number; x1:number; els:TextLine[] }
 // Text grouped into columns by horizontal overlap, never across a ruled line drawn down between them: the lines that
 // run down most of the text's height (the borders of a form's columns) part it into cells first.
-function columns(els:TextLine[],rules:Rule[]=[]):Column[]{
+export function columns(els:TextLine[],rules:Rule[]=[]):Column[]{
   const cols:Column[]=[],cell=cells(els,rules);
   for(const e of [...els].sort((p,q)=>p.x0-q.x0)){
     const c=cols.find(c=>e.x0<c.x1&&e.x1>c.x0&&cell(c.els[0])===cell(e));
@@ -1225,7 +1225,7 @@ export function rebuildTable(els:TextLine[],width:number,rules:Rule[]=[]):PageLo
 export interface ColumnBand { x0:number; x1:number }
 export interface ColumnMapping { depth:ColumnBand; text:ColumnBand; width:number }
 const scaleBand=(b:ColumnBand,from:number,to:number):ColumnBand=>from>0&&to>0&&Math.abs(from-to)>1e-6?{x0:b.x0*to/from,x1:b.x1*to/from}:b;
-const RANGE=/^(\d+(?:[.,]\d+)?)\s*(?:-|–|—|~|〜|to)\s*(\d+(?:[.,]\d+)?)\s*(?:m\.?)?$/i;
+export const RANGE=/^(\d+(?:[.,]\d+)?)\s*(?:-|–|—|~|〜|to)\s*(\d+(?:[.,]\d+)?)\s*(?:m\.?)?$/i;
 interface DepthRow { from?:number; to:number; cy:number; els:TextLine[] }
 // Section numbers of a report (1.1, 1.2, 2.1…) also increase down a page beside text: one decimal each, the integer part
 // stepping up by one where the decimal starts again.
@@ -1352,7 +1352,7 @@ const LOG_TITLE=/(?:bore|drill|boring|bore\s*hole)\s*[/&]?\s*(?:drill\s*)?log(?!
 export const FEET_DEPTH_REASON="this borehole gives depths in feet. Convert its depths and levels to metres before entering it in Input data";
 
 // An SPT drive may be reported in blows/ft on a metric log. Look specifically for units attached to a depth heading.
-function hasFeetDepth(lines:TextLine[]){
+export function hasFeetDepth(lines:TextLine[]){
   const heading=/^(?:(?:depths?|depth below (?:ground|land) surface|from|to|depth from|depth to)\s*[,:(\[]?\s*(?:in\s+)?(?:ft\.?|feet|foot)\b|(?:all\s+)?depths\s+(?:are\s+)?in\s+feet\b)/i;
   if(lines.some(l=>heading.test(l.text.trim())))return true;
   const labels=lines.filter(l=>/^(?:depths?|depth below (?:ground|land) surface|from|to)$/i.test(l.text.trim()));
