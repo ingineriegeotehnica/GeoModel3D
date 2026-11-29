@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.32.0 — 2026-11-29
 
 - **Check columns with Qwen** in the document review asks the local model to identify geological depths and descriptions on the current page. The reader shows source examples, checks the proposed columns against the page and lets the reviewer apply a supported selection to that page.
 
