@@ -22,7 +22,7 @@ import {alignmentSection,chainages,pointAt,designAt,crossSectionAt,lineCrossings
 import {XY} from "./tin";
 import {SectionField,sectionField,availableFields,columnAt,stressAt,unitWeights,UnitWeight,withTheme,scaleLabel,colourScale,ColourScale} from "./fields";
 import {formatValue,propertyDef} from "./properties";
-import {Crs,crsRegistry,projectCrs,findCrs,customCrs,searchCrs,suggestCrs,toProjected,toGeographic} from "./crs";
+import {Crs,crsRegistry,projectCrs,findCrs,customCrs,searchCrs,suggestCrs,toProjected,toGeographic,outsideArea} from "./crs";
 import {fetchTerrain,elevationSources,mapSources,covers,tileUrl,parseGsiTile,decodeTerrarium,mapTiles,tileXY,ElevationSource,TileSource} from "./tiles";
 import {applyUnitRules} from "./rules";
 import {reportHtml,loggedIntervalsTable} from "./report";
@@ -485,8 +485,22 @@ function setProjectCrs(crs:Crs){
   const notes=[`Coordinate system: ${crs.name}${crs.code?` (${crs.code})`:""}${crs.note?`. ${crs.note}`:""}`];
   if(placed&&next.terrain){delete next.terrain;notes.push("The terrain grid was in the previous system and was removed; fetch it again")}
   if(!placed)notes.push("No borehole carries latitude and longitude, so coordinates are unchanged: this declares the system they are in");
+  // Coordinates declared in the wrong system usually fall outside its area of use, where a map would show them elsewhere.
+  const positions=next.boreholes.filter(b=>Number.isFinite(b.x)&&Number.isFinite(b.y))
+    .map(b=>b.lon!==undefined&&b.lat!==undefined?{lon:b.lon,lat:b.lat}:toGeographic(crs,b.x,b.y));
+  const outside=known&&positions.length?outsideArea(known,positions):0;
+  if(known&&outside)notes.push(`${outside} of ${positions.length} boreholes lie outside the area of use of ${crs.name} (${known.region}): check that the data are in this system`);
   imported=next;
   loadProject(next,notes);
+  // The map asks its provider for tiles of the site, so for the user's own data it is their choice (see loadProject).
+  if(!outside&&!view.map&&!publicSites.has(project)&&projectCrs(project)){
+    const source=mapSources.find(m=>m.id===view.mapSource);
+    if(confirm(`Show the site on the map? Its map tiles are requested from ${source?.name??"the map provider"}.`)){
+      view.map=true;
+      toolbar.querySelector<HTMLInputElement>('[data-view="map"]')!.checked=true;
+      applyDisplay();void updateMap();syncControls();
+    }
+  }
 }
 
 function creditTexts(){

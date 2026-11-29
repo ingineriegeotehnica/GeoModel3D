@@ -33,6 +33,7 @@ const groups=[
   ["South Korea",[5185,5186,5187,5188,5179]],
   ["Singapore",[3414]],
   ["Malaysia",[3375,3376]],
+  ["Sri Lanka",[5235,5234]],
   ["Australia",[...range(7846,7859),...range(28348,28358)]],
   ["New Zealand",[2193]],
   ["United States",range(26903,26923),/^NAD83 \/ UTM zone \d+N$/],
@@ -60,6 +61,10 @@ const helmert=[
   [/^Tokyo\b/,"-146.414,507.337,680.507,0,0,0,0","9 m (TKY2JGD grid not applied)"],
   [/^TM75\b/,"482.5,-130.6,564.6,-1.042,-0.214,-0.631,8.15","1 m"],
   [/^HD72\b/,"52.17,-71.82,-14.9,0,0,0,0","1 m"],
+  [/^Kandawala\b/,"-97,787,86,0,0,0,0","35 m"],
+  // epsg.io writes SLD99's coordinate-frame rotations into +towgs84, which takes position-vector rotations: the two
+  // Sri Lanka grids then place their common origin 200 m apart, and 2 m apart with the signs converted.
+  [/^SLD99\b/,"-0.293,766.95,87.713,0.195704,1.695068,3.473016,-0.039338","14 m",true],
 ];
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));

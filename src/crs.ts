@@ -37,7 +37,7 @@ export function projectCrs(p:{crs?:string;crsCode?:string;crsProj4?:string}):Crs
 const inside=(b:CrsEntry["bbox"],lon:number,lat:number)=>lat>=b[1]&&lat<=b[3]&&(b[0]<=b[2]?lon>=b[0]&&lon<=b[2]:lon>=b[0]||lon<=b[2]);
 const area=(b:CrsEntry["bbox"])=>((b[2]-b[0]+360)%360||360)*(b[3]-b[1]);
 // Superseded datums kept for existing data; offered, but never first.
-const LEGACY=/^(Tokyo|JGD2000|DHDN|Monte Mario|MGI|CH1903 \/|TM75|Belge 1972|GDA94)\b/;
+const LEGACY=/^(Tokyo|JGD2000|DHDN|Monte Mario|MGI|CH1903 \/|TM75|Belge 1972|GDA94|Kandawala)\b/;
 function centralMeridian(def:string){
   const zone=def.match(/\+zone=(\d+)/);
   if(zone)return -183+6*Number(zone[1]);
@@ -56,6 +56,12 @@ export function suggestCrs(lon:number,lat:number):CrsEntry[]{
   const zone=Math.min(60,Math.max(1,Math.floor((lon+180)/6)+1));
   const utm=findCrs(`EPSG:${(lat<0?32700:32600)+zone}`);
   return [...national,...(utm?[utm]:[])];
+}
+// The positions that fall outside a system's area of use. Coordinates declared in the wrong system usually do, and a map
+// would then show the site elsewhere. (The reverse does not hold: so many systems cover so much of the world that
+// eastings and northings alone fit several by chance, so they cannot name their own system.)
+export function outsideArea(e:CrsEntry,positions:ReadonlyArray<{lon:number;lat:number}>){
+  return positions.filter(p=>!(Number.isFinite(p.lon)&&Number.isFinite(p.lat))||!inside(e.bbox,p.lon,p.lat)).length;
 }
 // Every whitespace-separated word must appear in the code, name or region.
 export function searchCrs(query:string,limit=50):CrsEntry[]{

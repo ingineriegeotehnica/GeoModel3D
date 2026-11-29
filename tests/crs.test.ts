@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import proj4 from "proj4";
-import {crsRegistry,findCrs,toProjected,toGeographic,suggestCrs,searchCrs,customCrs,projectCrs} from "../src/crs";
+import {crsRegistry,findCrs,toProjected,toGeographic,suggestCrs,searchCrs,customCrs,projectCrs,outsideArea} from "../src/crs";
 
 describe("coordinate reference systems",()=>{
   // GSI survey calculator (https://vldb.gsi.go.jp/sokuchi/surveycalc/), JGD2011: X is the northing, Y the easting.
@@ -54,7 +54,7 @@ describe("coordinate reference systems",()=>{
       ["Munich",11.58,48.14,"EPSG:25832"],["Paris",2.35,48.86,"EPSG:2154"],["Lisbon",-9.14,38.72,"EPSG:3763"],
       ["Sydney",151.21,-33.87,"EPSG:7856"],["Auckland",174.76,-36.85,"EPSG:2193"],["Singapore",103.82,1.35,"EPSG:3414"],
       ["Hong Kong",114.17,22.3,"EPSG:2326"],["Seoul",126.98,37.57,"EPSG:5186"],["Taipei",121.56,25.03,"EPSG:3826"],
-      ["São Paulo",-46.63,-23.55,"EPSG:31983"]
+      ["São Paulo",-46.63,-23.55,"EPSG:31983"],["Kandy",80.63,7.29,"EPSG:5235"]
     ];
     for(const [city,lon,lat,code] of cases){
       const s=suggestCrs(lon,lat);
@@ -63,6 +63,21 @@ describe("coordinate reference systems",()=>{
     }
     expect(suggestCrs(139.52,35.37).findIndex(e=>/^Tokyo/.test(e.name))).toBeGreaterThan(suggestCrs(139.52,35.37).findIndex(e=>e.code==="EPSG:6677"));
     expect(suggestCrs(25,0).map(e=>e.code)).toEqual(["EPSG:32635"]);
+  });
+
+  it("offers both Sri Lanka grids, the current one first, with the accuracy of their datum shifts",()=>{
+    expect(searchCrs("sri lanka").map(e=>e.code)).toEqual(["EPSG:5235","EPSG:5234"]);
+    expect(findCrs("EPSG:5235")!.note).toMatch(/14 m/);
+    expect(findCrs("EPSG:5234")!.note).toMatch(/35 m/);
+    expect(suggestCrs(80.63,7.29).findIndex(e=>e.code==="EPSG:5234")).toBeGreaterThan(0);
+  });
+
+  it("counts the positions that fall outside a system's area of use",()=>{
+    // Invented collars in the Kandawala grid: inside its area of use; read as SLD99 instead, they lie in the sea.
+    const collars=[{x:180000,y:220000},{x:181200,y:219400}],kandawala=findCrs("EPSG:5234")!,sld99=findCrs("EPSG:5235")!;
+    expect(outsideArea(kandawala,collars.map(p=>toGeographic(kandawala,p.x,p.y)))).toBe(0);
+    expect(outsideArea(sld99,collars.map(p=>toGeographic(sld99,p.x,p.y)))).toBe(2);
+    expect(outsideArea(kandawala,[{lon:NaN,lat:7}])).toBe(1);
   });
 
   it("finds systems by code, name or country",()=>{
@@ -91,6 +106,11 @@ describe("datum shifts at independent control points",()=>{
     for(const [x,y,lon,lat] of [[155000,463000,5.387203505,52.155172294],[120000,460000,4.876081616,52.127101324]]){
       expect(metres(toGeographic(findCrs("EPSG:28992")!,x,y),{lat,lon})).toBeLessThan(0.15);
     }
+  });
+  // Both Sri Lanka grids start from the same origin point. Their shifts to WGS 84 are good to 35 m (Kandawala) and 14 m
+  // (SLD99); with SLD99's rotations given the wrong signs, the two origins would lie 200 m apart.
+  it("places the common origin of the two Sri Lanka grids within 5 m",()=>{
+    expect(metres(toGeographic(findCrs("EPSG:5234")!,200000,200000),toGeographic(findCrs("EPSG:5235")!,500000,500000))).toBeLessThan(5);
   });
   it("places Belgian Lambert 72 within 15 cm of Lambert 2008 controls",()=>{
     const from=findCrs("EPSG:31370")!,to=findCrs("EPSG:3812")!;

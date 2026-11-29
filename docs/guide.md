@@ -242,7 +242,7 @@ Edit any value or description, add a layer below another with **+**, delete one 
 
 **Use these boreholes** opens them in the **Input data** tables, named after the document, for the usual checks and **Build model**:
 - each layer's unit comes from the grouping of soil and rock names by principal material (Japanese names by their own grouping). The **Units** table lists them in their order down the logs, ready for unit weights and design values;
-- positions given as eastings and northings are in a coordinate system the document does not name: give it under **Project**, or the model stays on a local grid. Latitudes and longitudes are converted as for imported files.
+- positions given as eastings and northings are in a coordinate system the document does not name: give it under **Project**, or in **Coordinates** in the 3-D model (typing the country lists its systems), or the model stays on a local grid. In **Coordinates**, the boreholes are checked against the chosen system's area of use: those outside it are listed, as they would lie elsewhere on the map. Where all lie inside, you are asked whether to show the map. Latitudes and longitudes are converted as for imported files.
 
 **Your documents stay with you.** PDFs, images and their excerpts are processed in the browser. The hosted app serves the PDF reader, OCR model, fonts, character maps and image decoders. Qwen's optional weights come from its pinned Hugging Face revision when you request page suggestions. Document reading is available in the hosted app. [Open GeoModel3D](https://kilickursat.github.io/GeoModel3D/)
 

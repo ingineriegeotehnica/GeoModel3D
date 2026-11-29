@@ -39,22 +39,22 @@ These checks keep the project's declared stratigraphic order. For an independent
 
 ## Coordinate systems, terrain and maps
 
-- **Coordinate system.** Type an EPSG code, a system or a country into the **Coordinates** field, or paste a PROJ definition. The registry (`src/data/crs.json`, built by `scripts/make-crs-registry.mjs`) holds 477 projected systems in metres from the EPSG dataset:
+- **Coordinate system.** Type an EPSG code, a system or a country into the **Coordinates** field, or paste a PROJ definition. The registry (`src/data/crs.json`, built by `scripts/make-crs-registry.mjs`) holds 479 projected systems in metres from the EPSG dataset:
   - the national systems of about forty countries, among them all nineteen Japanese plane rectangular zones (JGD2011, JGD2000 and the Tokyo datum);
   - the British, Irish, Dutch, Belgian, French, Swiss, Austrian, Italian, Polish and Nordic grids;
-  - ETRS89 and NAD83 UTM zones, US State Plane zones in metres, MGA, NZTM, SVY21, HK1980, and the Korean, Taiwanese and Chinese CGCS2000 zones;
+  - ETRS89 and NAD83 UTM zones, US State Plane zones in metres, MGA, NZTM, SVY21, HK1980, the Sri Lanka grids (SLD99 and Kandawala), and the Korean, Taiwanese and Chinese CGCS2000 zones;
   - every WGS 84 UTM zone.
-- **Suggested systems.** Positions given as latitude and longitude are placed in the system in current use where the site lies: the national system, else the UTM zone. Boreholes keep their latitude and longitude, so choosing another system places them again. For data given only in projected coordinates, choosing a system declares what they are.
+- **Suggested systems.** Positions given as latitude and longitude are placed in the system in current use where the site lies: the national system, else the UTM zone. Boreholes keep their latitude and longitude, so choosing another system places them again. For data given only in projected coordinates, choosing a system declares what they are. The boreholes are then checked against the system's area of use: those outside it are listed, as data declared in the wrong system usually lie elsewhere, and the map is not offered. Eastings and northings alone cannot name their system: so many systems cover so much of the world that they fit several by chance.
 - **Accuracy.** Conversions use PROJ definitions (proj4js). They are tested against published positions:
   - the GSI survey calculator, to the millimetre in the Japanese zones;
   - the BRO's RDNAPTRANS2018 positions in the Netherlands, within a decimetre;
   - DOV's Lambert 2008 coordinates in Belgium, within a decimetre.
 
-  Older datums whose official transformations use grid files (OSTN15, BETA2007, TKY2JGD, RDNAPTRANS and others) are shifted with the EPSG Helmert parameters instead, to the accuracy (1–9 m) noted with each system. This affects placing latitude and longitude, and the map, not coordinates already in the system. Systems in feet are not offered.
+  Older datums whose official transformations use grid files (OSTN15, BETA2007, TKY2JGD, RDNAPTRANS and others) are shifted with the EPSG Helmert parameters instead, to the accuracy (1–9 m) noted with each system. The Sri Lanka grids' shifts are good to 14 m (SLD99) and 35 m (Kandawala), as EPSG states. This affects placing latitude and longitude, and the map, not coordinates already in the system. Systems in feet are not offered.
 - **Heights.** Elevations are taken as given, in the datum of the data (T.P., NAP, TAW, ODN…). A terrain grid in another datum is shifted to the collars, and the offset is reported.
 - **Terrain.** **Fetch terrain** builds a terrain grid over the model and a margin around it, resampled into the project's system: the GSI 5 m (laser survey) and 10 m DEMs in Japan, and Terrain Tiles worldwide (about 30 m, finer where national surveys are included). Where a finer source has gaps, the next one fills them.
 - **Map.** **Map** drapes OpenStreetMap, or in Japan GSI's pale map or aerial photographs, over the terrain around the model. It is translucent and drawn before the model, so it never hides it. Without a terrain grid, the map lies on a plane at the collars' median elevation.
-- **Privacy.** Fetching terrain and showing the map send tile requests for the site's area to those servers. Imported or typed-in data may be confidential, so nothing is requested for them until you click **Fetch terrain** or tick **Map**. The bundled public sites fetch their terrain and map when opened.
+- **Privacy.** Fetching terrain and showing the map send tile requests for the site's area to those servers. Imported or typed-in data may be confidential, so nothing is requested for them until you click **Fetch terrain** or tick **Map**, or agree when choosing their coordinate system offers the map. The bundled public sites fetch their terrain and map when opened.
 - **Credits.** Every source on screen is credited at the bottom of the view; see [the sites and data sources](sites.md#data-sources).
 
 ## Rendering

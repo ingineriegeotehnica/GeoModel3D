@@ -301,6 +301,38 @@ test("adding a private alignment to a mapped site requires a fresh map choice",a
   await expect(map).not.toBeChecked();
 });
 
+test("a chosen coordinate system is checked against the boreholes before the map is offered",async({page})=>{
+  // Invented collars in the Kandawala / Sri Lanka Grid, with no coordinate system given.
+  const site:GeoProject={name:"Invented grid site",units:[{id:"sand",name:"Sand",color:"#d9b871"},{id:"rock",name:"Rock",color:"#7a6a8f"}],
+    boreholes:[[180000,220000],[181200,219400],[180600,220900]].map(([x,y],k)=>({id:`BH-${k+1}`,x,y,z:100+k,
+      intervals:[{from:0,to:4,unit:"sand"},{from:4,to:12,unit:"rock"}]}))};
+  const map=page.locator('[data-view="map"]'),input=page.locator(".crs-input"),dialogs:string[]=[];
+  let armed=false,accept=false;
+  page.on("dialog",dialog=>{if(armed)dialogs.push(dialog.message());void(!armed||accept?dialog.accept():dialog.dismiss())});
+  await openInput(page);
+  await importJson(page,site,"invented-grid-site.json");
+  await expect(page.locator(".ws-status")).toContainText("Imported invented-grid-site.json");
+  await build(page);
+  await page.getByRole("tab",{name:"3-D model",exact:true}).click();
+  await expect(page.locator(".site-name")).toContainText("Invented grid site");
+  await expect(map).toBeDisabled();
+  armed=true;
+  await page.locator(".coords summary").click();
+  // Read as SLD99, the collars lie in the sea: they are listed, and the map is not offered.
+  await input.fill("EPSG:5235");await input.dispatchEvent("change");
+  await expect(page.locator(".notice")).toContainText("3 of 3 boreholes lie outside the area of use of SLD99 / Sri Lanka Grid 1999 (Sri Lanka)");
+  expect(dialogs).toEqual([]);
+  await expect(map).not.toBeChecked();
+  // In the Kandawala grid they lie inside it: the map is offered, and accepting turns it on.
+  accept=true;
+  await input.fill("EPSG:5234");await input.dispatchEvent("change");
+  await expect.poll(()=>dialogs.length).toBe(1);
+  expect(dialogs[0]).toContain("OpenStreetMap");
+  await expect(page.locator(".coords summary")).toHaveText("Coordinates · EPSG:5234");
+  await expect(map).toBeChecked();
+  await expect(page.locator(".notice")).not.toContainText("outside the area of use");
+});
+
 test("a lost graphics context leaves the workspace available for export",async({page})=>{
   await importFixture(page);
   await page.getByRole("tab",{name:"3-D model",exact:true}).click();

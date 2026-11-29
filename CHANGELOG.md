@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The coordinate systems include the Sri Lanka grids: SLD99 / Sri Lanka Grid 1999 and Kandawala / Sri Lanka Grid, with their datum shifts to WGS 84, which EPSG gives as accurate to 14 m and 35 m. The SLD99 rotations are converted to the sign convention PROJ uses; as given by epsg.io, they placed the grids' common origin 200 m apart.
+- Choosing a coordinate system in **Coordinates** checks the boreholes against its area of use and lists those outside it, which a map would show elsewhere. Where all lie inside, the app asks whether to show your own data on the map, as the map provider then receives tile requests for the site's area.
+
 ## 0.32.0 — 2026-11-29
 
 - **Check columns with Qwen** in the document review asks the local model to identify geological depths and descriptions on the current page. The reader shows source examples, checks the proposed columns against the page and lets the reviewer apply a supported selection to that page.
