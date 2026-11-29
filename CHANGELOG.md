@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Sections can show the logged materials: every log as logged and, between the logs, the material the nearest logs give at the same elevation, paler where they disagree. The lines are the surfaces of a framework that no log contradicts: materials found above and below one another share a framework unit. Projects read from documents open their sections this way, because a layer-cake of material names models every repeated material as another. In leave-one-out tests, the logged materials matched 82.9 % of the held-out logged metres at Rotterdam against 66.8 % for the layer-cake, and 62.6 % against 38.5 % in five Tochigi projects (`scripts/material-field-eval.ts`).
+
 ## 0.31.4 — 2026-11-28
 
 - Document-reader regression tests now use invented logs. Removed source reports, report-derived fixtures and published report evaluation files. CI checks tracked files before builds and releases.
