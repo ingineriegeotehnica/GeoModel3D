@@ -1,0 +1,13 @@
+torch
+transformers>=5.23.0
+accelerate
+xgrammar
+pypdfium2
+onnxruntime
+opencv-python-headless
+scipy
+pyyaml
+numpy
+jsonschema
+huggingface_hub
+spaces

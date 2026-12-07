@@ -32,7 +32,7 @@ image = (
     .pip_install("torch", "torchvision", "transformers>=5.23.0", "accelerate", "pillow", "pypdfium2",
                  "docling-core", "xgrammar", "jsonschema", "requests",
                  "onnxruntime", "opencv-python-headless", "scipy", "pyyaml", "numpy", "huggingface_hub")
-    .env({"HF_HOME": "/vol/hf", "TOKENIZERS_PARALLELISM": "false"})
+    .env({"HF_HOME": "/vol/hf", "TOKENIZERS_PARALLELISM": "false", "TRITON_DEFAULT_FP_FUSION": "1"})
     .add_local_file(HERE / "schema.json", "/root/schema.json")
     .add_local_file(HERE / "sources.json", "/root/sources.json")
 )
