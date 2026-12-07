@@ -1,0 +1,30 @@
+{
+  "note": "Public borehole logs with an open licence that print each borehole's position, so it can be shown where it is. Each is downloaded by the pipeline from its publisher straight into the Modal Volume. Licences as checked for the public benchmark (bench/manifest in 0.31.0); the TMR manual's own copyright page gives CC BY 3.0 AU. Logs that print no position (USGS OFR 90-90, the Hirosaki school, Ringo and City Hall logs) are left out.",
+  "cases": [
+    {"id": "tmr-bh-cc-01", "format": "English, born-digital, Australian style: boundaries as reduced levels, two sheets",
+     "url": "https://www.tmr.qld.gov.au/-/media/busind/techstdpubs/Geotechnical/Geotech-Borehole-Logging/Geotechnical-Borehole-Logging.pdf",
+     "pages": [29, 30], "borehole": "BH-CC-01",
+     "coordinates": "easting and northing", "coordinate_system": "GDA94 / MGA zone 56 (EPSG:28356), printed as 'GRID DATUM MGA Zone 56'",
+     "licence": "CC BY 3.0 AU", "attribution": "Geotechnical Borehole Logging, Department of Transport and Main Roads, State of Queensland, 2016"},
+    {"id": "be-dov-geo-69-355", "format": "Dutch, generated report of a 1969 boring",
+     "url": "https://www.dov.vlaanderen.be/zoeken-ocdov/proxy-boring/boorstaat/1969-010172/rapport/rapportboringstandaard?titel=DOV+Boorrapport",
+     "pages": [1], "borehole": "GEO-69/355-A", "key": "be-dov-1969-010172",
+     "coordinates": "X and Y", "coordinate_system": "Belgian Lambert 72 (EPSG:31370), printed as 'mLambert'",
+     "licence": "Modellicentie Gratis Hergebruik 1.0", "attribution": "Databank Ondergrond Vlaanderen (DOV), Flemish Government"},
+    {"id": "jp-tochigi-b2", "format": "Japanese, born-digital JACIC 柱状図",
+     "url": "https://data.bodik.jp/dataset/a6ee71a9-c0d4-4386-803d-e588fb0ed7ca/resource/4cc62581-9adf-4aaa-a970-79dd240494f4/download/72402_2014_boring-log1_04010.zip",
+     "zip_member": "11805069001.pdf", "pages": [1], "borehole": "B-2", "key": "jp-tochigi-118050690",
+     "coordinates": "latitude and longitude (degrees, minutes, seconds)", "coordinate_system": "geographic; datum not printed (JGD2011 for a 2014 report)",
+     "licence": "CC BY 2.1 JP", "attribution": "Tochigi Prefecture open data (BODIK)"},
+    {"id": "jp-hirosaki-ryugataira-b1", "format": "Japanese JACIC 柱状図, scan",
+     "url": "https://www.city.hirosaki.aomori.jp/gaiyou/opendata/files/20170308_hirosaki_kensetuseisaku_ryuugataira_tyuujouzu.pdf",
+     "pages": [4], "borehole": "1工区 B-1", "key": "jp-hirosaki-ryugataira",
+     "coordinates": "latitude and longitude (degrees, minutes, seconds)", "coordinate_system": "geographic; datum not printed",
+     "licence": "CC BY 4.0", "attribution": "Hirosaki City open data"},
+    {"id": "jp-noshiro-no1", "format": "Japanese JACIC 柱状図, two sheets",
+     "url": "https://www.city.noshiro.lg.jp/up/files/www/city/opendata/oopun/%E3%83%9C%E3%83%BC%E3%83%AA%E3%83%B3%E3%82%B0%E6%9F%B1%E7%8A%B6%E5%9B%B3%28No_1%29.pdf",
+     "pages": [1, 2], "borehole": "No.1", "key": "jp-noshiro-r3-yorozumachi",
+     "coordinates": "latitude and longitude (degrees, minutes, seconds)", "coordinate_system": "geographic; datum not printed",
+     "licence": "CC BY", "attribution": "Noshiro City open data"}
+  ]
+}
