@@ -34,6 +34,7 @@ inputs = processor.apply_chat_template(messages, add_generation_prompt=True, tok
                                        return_tensors="pt", enable_thinking=False).to(device)
 with torch.inference_mode():
     out = model.generate(**inputs, max_new_tokens=6000, do_sample=False,
-                         logits_processor=[xgr.contrib.hf.LogitsProcessor(grammar)])
+                         logits_processor=[xgr.contrib.hf.LogitsProcessor(grammar)],
+                         eos_token_id=model.generation_config.eos_token_id)   # <|im_end|> and <|endoftext|>
 answer = json.loads(processor.decode(out[0, inputs["input_ids"].shape[1]:], skip_special_tokens=True))
 print(json.dumps(answer, ensure_ascii=False, indent=2))

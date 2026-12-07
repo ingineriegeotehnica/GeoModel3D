@@ -23,6 +23,15 @@ the data as JSON following the given schema. Rules:
 - If the document contains no borehole log, return {"boreholes": []}."""
 
 
+def stop_ids(tokenizer, model):
+    """Token ids that end the answer: the chat turn's end (<|im_end|>, the only end the schema grammar allows after the
+    JSON closes) and the model's saved eos (<|endoftext|> for Qwen3.5). With the saved eos alone, generation ran on to
+    max_new_tokens after every answer (found 2026-12-07)."""
+    eos = model.generation_config.eos_token_id
+    eos = list(eos) if isinstance(eos, (list, tuple)) else ([eos] if eos is not None else [])
+    return sorted({tokenizer.convert_tokens_to_ids("<|im_end|>"), *eos})
+
+
 def qwen_extract(torch, proc, model, grammar, intro, document_text, max_new_tokens=6000, streamer=None):
     """Qwen3.5 0.8B reads the document and writes the boreholes; xgrammar keeps every token inside the schema.
     `streamer` (a transformers TextIteratorStreamer) receives the text as it is written (the Space shows it live)."""
@@ -38,7 +47,8 @@ def qwen_extract(torch, proc, model, grammar, intro, document_text, max_new_toke
     inputs = inputs.to(model.device)
     lp = xgr.contrib.hf.LogitsProcessor(grammar)
     with torch.inference_mode():
-        out = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False, logits_processor=[lp], streamer=streamer)
+        out = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False, logits_processor=[lp], streamer=streamer,
+                             eos_token_id=stop_ids(proc.tokenizer, model), pad_token_id=proc.tokenizer.eos_token_id)
     new = out[0, inputs["input_ids"].shape[1]:]
     return proc.decode(new, skip_special_tokens=True), int(inputs["input_ids"].shape[1]), int(new.shape[0])
 

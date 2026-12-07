@@ -184,7 +184,7 @@ them were used in training: Kilic-Eye is trained on synthetic logs only.
 | Seen | {tuned['seen']['boreholes']} | {tuned['seen']['position']}/{tuned['seen']['boreholes']} | {tuned['seen']['boundaries_found']} | {tuned['seen']['spt_right']} |
 | Unseen | {tuned['unseen']['boreholes']} | {tuned['unseen']['position']}/{tuned['unseen']['boreholes']} | {tuned['unseen']['boundaries_found']} | {tuned['unseen']['spt_right']} |
 
-Records that pass validation: {a['validated']} of {a['boreholes']}; validated but wrong: {a['validated_and_wrong']}.
+Records that pass validation: {a['validated']} of {a['boreholes']}; of those, wrong all the same: {a['validated_and_wrong']} (a layer boundary missed or the position wrong, while every number given is printed on the page).
 Median extraction time: {a['extract_seconds_median']} s per borehole on one NVIDIA L40S.
 
 ## Training
@@ -209,6 +209,7 @@ See [example.py](example.py): it loads Kilic-Eye with 🤗 Transformers, constra
 
 ## Limitations and safe use
 
+- **Passing validation is not proof.** In the benchmark, {a['validated_and_wrong']} of the {a['validated']} records that passed validation were still wrong: layers split too finely, or SPT values on the wrong rows, with every number taken from the page. Validation catches values that are not on the page and depths out of order, not values copied into the wrong place.
 - **Every value must be checked by a person.** Kilic-Eye is a reading aid, not a substitute for an engineer's review.
   Use the validation, and the review of flagged records, before any value enters a ground model or a design.
 - **Coordinates are copied as printed.** The datum is often not printed (Japanese latitudes and longitudes usually

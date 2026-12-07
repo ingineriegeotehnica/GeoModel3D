@@ -430,6 +430,11 @@ def publish(run: str, repo: str, base_eval: str, tuned_eval: str, train_data: st
     (out / "README.md").write_text(card.readme(repo, run, info, base, tuned, families, sum(fam.values())))
     for f in pathlib.Path(f"/vol/runs/{run}/final").iterdir():
         shutil.copy(f, out / f.name)
+    gc = out / "generation_config.json"   # stop at the end of the chat turn as well (see common.stop_ids)
+    cfg = json.loads(gc.read_text()) if gc.exists() else {}
+    eos = cfg.get("eos_token_id"); eos = eos if isinstance(eos, list) else [eos] if eos is not None else []
+    cfg["eos_token_id"] = sorted({248046, *eos}); cfg.setdefault("pad_token_id", 248046)
+    gc.write_text(json.dumps(cfg, indent=2))
     shutil.copy("/root/schema.json", out / "schema.json"); shutil.copy("/root/example.py", out / "example.py")
     (out / "system_prompt.txt").write_text(common.SYSTEM)
     VOL.commit()
