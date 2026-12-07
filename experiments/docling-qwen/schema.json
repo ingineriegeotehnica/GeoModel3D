@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GeoModel3D borehole extraction",
+  "description": "What the extraction model must return for one document: the boreholes it logs, each value as printed. Depths are in the log's own unit. The position and its coordinate system are copied as printed; the validator turns them into numbers. Where a log gives a boundary only as a reduced level, the level goes in base_level and base_depth is null: the validator does the arithmetic. A value the document does not print is null. A document without a borehole log returns no boreholes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["boreholes"],
+  "properties": {
+    "boreholes": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["borehole_id", "depth_unit", "position_as_printed", "coordinate_system_as_printed", "ground_level", "final_depth", "groundwater_depth", "layers", "spt"],
+        "properties": {
+          "borehole_id": {"type": ["string", "null"]},
+          "depth_unit": {"enum": ["m", "ft"]},
+          "position_as_printed": {"type": ["string", "null"]},
+          "coordinate_system_as_printed": {"type": ["string", "null"]},
+          "ground_level": {"type": ["number", "null"]},
+          "final_depth": {"type": ["number", "null"]},
+          "groundwater_depth": {"type": ["number", "null"]},
+          "layers": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["top_depth", "base_depth", "base_level", "description", "material"],
+              "properties": {
+                "top_depth": {"type": ["number", "null"]},
+                "base_depth": {"type": ["number", "null"]},
+                "base_level": {"type": ["number", "null"]},
+                "description": {"type": "string"},
+                "material": {"enum": ["made_ground", "topsoil", "clay", "silt", "sand", "gravel", "cobbles_boulders", "peat_organic", "volcanic_ash", "rock", "other"]}
+              }
+            }
+          },
+          "spt": {
+            "type": "array",
+            "maxItems": 80,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["depth", "n", "refusal"],
+              "properties": {
+                "depth": {"type": "number"},
+                "n": {"type": ["integer", "null"]},
+                "refusal": {"type": "boolean"}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
