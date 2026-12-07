@@ -1,8 +1,10 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
 torch
+torchvision
 transformers>=5.23.0
-accelerate
 xgrammar
 pypdfium2
+pillow
 onnxruntime
 opencv-python-headless
 scipy
@@ -10,4 +12,3 @@ pyyaml
 numpy
 jsonschema
 huggingface_hub
-spaces

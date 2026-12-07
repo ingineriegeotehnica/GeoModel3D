@@ -23,8 +23,9 @@ the data as JSON following the given schema. Rules:
 - If the document contains no borehole log, return {"boreholes": []}."""
 
 
-def qwen_extract(torch, proc, model, grammar, intro, document_text, max_new_tokens=6000):
-    """Qwen3.5 0.8B reads the document and writes the boreholes; xgrammar keeps every token inside the schema."""
+def qwen_extract(torch, proc, model, grammar, intro, document_text, max_new_tokens=6000, streamer=None):
+    """Qwen3.5 0.8B reads the document and writes the boreholes; xgrammar keeps every token inside the schema.
+    `streamer` (a transformers TextIteratorStreamer) receives the text as it is written (the Space shows it live)."""
     import xgrammar as xgr
     messages = [{"role": "system", "content": [{"type": "text", "text": SYSTEM}]},
                 {"role": "user", "content": [{"type": "text", "text":
@@ -37,7 +38,7 @@ def qwen_extract(torch, proc, model, grammar, intro, document_text, max_new_toke
     inputs = inputs.to(model.device)
     lp = xgr.contrib.hf.LogitsProcessor(grammar)
     with torch.inference_mode():
-        out = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False, logits_processor=[lp])
+        out = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False, logits_processor=[lp], streamer=streamer)
     new = out[0, inputs["input_ids"].shape[1]:]
     return proc.decode(new, skip_special_tokens=True), int(inputs["input_ids"].shape[1]), int(new.shape[0])
 

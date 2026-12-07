@@ -4,6 +4,7 @@ but the text: every number comes from the files it is given."""
 import json
 
 GITHUB = "https://github.com/kilickursat/GeoModel3D"
+CODE_REF = "exp/docling-qwen"   # the branch with this code; "main" once the pull request is merged
 APP_URL = "https://kilickursat.github.io/GeoModel3D/"
 BLUE, GREY, INK, MUTED = "#0072B2", "#9A9A9A", "#222222", "#666666"  # Okabe–Ito blue, a neutral grey
 
@@ -199,7 +200,7 @@ Median extraction time: {a['extract_seconds_median']} s per borehole on one NVID
 ![Training loss](figures/training_loss.png)
 
 The generator, training, evaluation and this card are in the GeoModel3D repository:
-[experiments/qwen-logs]({GITHUB}/tree/main/experiments/qwen-logs).
+[experiments/qwen-logs]({GITHUB}/tree/{CODE_REF}/experiments/qwen-logs).
 
 ## Quick start
 

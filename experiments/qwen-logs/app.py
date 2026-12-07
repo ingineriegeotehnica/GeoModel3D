@@ -376,6 +376,19 @@ def summarise(results):
     return out
 
 
+@APP.function(image=image, volumes={"/vol": VOL}, timeout=10800)
+def evaluate(run: str, cases: list, sources: list) -> dict:
+    """The whole benchmark as one call, spawned on the deployed app (launch.py eval) so no local process can cancel it:
+    fetch the public logs, read every case with Reader(model_path=run), keep the results on the Volume."""
+    print("fetched:", {k: len(v) for k, v in fetch_eval.remote(sources).items()}, flush=True)
+    results = list(Reader(model_path=run).read.map(cases, return_exceptions=True))
+    results = [r if isinstance(r, dict) else {"id": "?", "group": "?", "error": str(r)} for r in results]
+    name = f"eval/eval-{run}-{time.strftime('%Y%m%d-%H%M%S')}.json"
+    p = pathlib.Path("/vol") / name; p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(results, ensure_ascii=False, indent=1)); VOL.commit()
+    return {"file": name, "summary": summarise(results)}
+
+
 # ---------- publishing to Hugging Face ----------
 
 @APP.function(image=image, volumes={"/vol": VOL}, timeout=600)
