@@ -109,6 +109,8 @@ def readme(repo, run, train_info, base, tuned, families, n_train):
             lines.append(f"| {lab} | {b}/{n} ({pct(b, n)}) | **{t}/{m} ({pct(t, m)})** |")
         return "\n".join(lines)
     a = tuned["all"]
+    # Absolute "resolve" links: a relative link to a file stored in Git LFS renders as its pointer text, not the image.
+    FIG = f"https://huggingface.co/{repo}/resolve/main/figures"
     tags = ["geotechnical-engineering", "borehole-log", "boring-log", "geology", "civil-engineering", "ground-model",
             "document-ai", "information-extraction", "structured-output", "json-schema", "ocr", "spt", "soil", "webgpu",
             "qwen3.5", "japanese", "turkish", "dutch"]
@@ -128,7 +130,9 @@ learns to read any of them into one fixed format. Its training data covers Japan
 AS 1726 logs with reduced levels, English logs in metres or feet, Dutch and Flemish boorbeschrijvingen, and Turkish
 sondaj logları.
 
-![Kilic-Eye architecture: a log page's text goes into Kilic-Eye (fine-tuned Qwen3.5-0.8B), a JSON-schema mask constrains every decoding step, and validation checks the result against the page before GeoModel3D builds the 3-D ground model](figures/architecture.png)
+![Kilic-Eye architecture]({FIG}/architecture.png)
+
+*Kilic-Eye: a log page's text goes in, a JSON-schema mask constrains every decoding step, and validation checks the result against the page before GeoModel3D builds the 3-D ground model.*
 
 ## How it is used
 
@@ -183,7 +187,7 @@ them were used in training: Kilic-Eye is trained on synthetic logs only.
 
 Both models are scored on the same {a['boreholes'] + a['errors']} boreholes. A reading that failed (no valid JSON within the token limit) counts as wrong: the base model failed {base['all']['errors']}, Kilic-Eye {a['errors']}.
 
-![Benchmark](figures/benchmark_all.png)
+![Benchmark]({FIG}/benchmark_all.png)
 
 | Group | Boreholes | Position | Layer boundaries | SPT N |
 |---|---|---|---|---|
@@ -203,7 +207,7 @@ Median extraction time: {a['extract_seconds_median']} s per borehole on one NVID
 | Optimiser | AdamW, learning rate 2e-5, cosine schedule, effective batch 16, bf16, max 8,192 tokens |
 | Compute | {train_info.get('minutes', '–')} minutes on one NVIDIA H100 ([Modal](https://modal.com)) |
 
-![Training loss](figures/training_loss.png)
+![Training loss]({FIG}/training_loss.png)
 
 The generator, training, evaluation and this card are in the GeoModel3D repository:
 [experiments/qwen-logs]({GITHUB}/tree/{CODE_REF}/experiments/qwen-logs).
