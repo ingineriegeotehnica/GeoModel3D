@@ -14,14 +14,18 @@ def frac(s):
     return int(a), int(b)
 
 
-def rows(summary, group):
-    """Per field: (label, right, out of) for one group of the benchmark summary (common/app summarise())."""
-    g = summary[group]
-    n = g["boreholes"]
+def rows(summary, group, ref=None):
+    """Per field: (label, right, out of) for one group of the benchmark summary (app summarise()). Both models are
+    scored on the same cases: a reading that failed (no valid JSON) counts as wrong, so it stays in the total, and the
+    boundary and SPT totals come from `ref`, a run of the same cases where every one was scored (same answer key)."""
+    g, r = summary[group], (ref or summary)[group]
+    n = g["boreholes"] + g.get("errors", 0)
+    if ref is not None and (r["boreholes"] + r.get("errors", 0) != n or r.get("errors", 0)):
+        raise ValueError("both runs must cover the same cases, and the reference run must have scored every one")
     out = [("Borehole name", g["id"], n), ("Position (coordinates)", g["position"], n), ("Ground level", g["ground"], n),
            ("Final depth", g["final"], n)]
-    bf = frac(g["boundaries_found"]); sr = frac(g["spt_right"])
-    out += [("Layer boundaries", bf[0], bf[1]), ("SPT N values", sr[0], sr[1])]
+    out += [("Layer boundaries", frac(g["boundaries_found"])[0], frac(r["boundaries_found"])[1]),
+            ("SPT N values", frac(g["spt_right"])[0], frac(r["spt_right"])[1])]
     return out
 
 
@@ -29,7 +33,7 @@ def bar_chart(base, tuned, group, path, title):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    rb, rt = rows(base, group), rows(tuned, group)
+    rb, rt = rows(base, group, ref=tuned), rows(tuned, group, ref=tuned)
     labels = [r[0] for r in rb]
     pb = [100 * r[1] / r[2] if r[2] else 0 for r in rb]
     pt = [100 * r[1] / r[2] if r[2] else 0 for r in rt]
@@ -99,7 +103,7 @@ def pct(a, b):
 def readme(repo, run, train_info, base, tuned, families, n_train):
     """The model card. `base`, `tuned`: benchmark summaries (all / seen / unseen); `train_info`: train() result."""
     def table(group):
-        rb, rt = rows(base, group), rows(tuned, group)
+        rb, rt = rows(base, group, ref=tuned), rows(tuned, group, ref=tuned)
         lines = ["| Field | Qwen3.5-0.8B (base) | **Kilic-Eye 0.8B** |", "|---|---|---|"]
         for (lab, b, n), (_, t, m) in zip(rb, rt):
             lines.append(f"| {lab} | {b}/{n} ({pct(b, n)}) | **{t}/{m} ({pct(t, m)})** |")
@@ -176,6 +180,8 @@ them were used in training: Kilic-Eye is trained on synthetic logs only.
 - **Two groups:** "seen" is the reports used while writing GeoModel3D's rule-based reader; "unseen" is the rest.
 
 {table('all')}
+
+Both models are scored on the same {a['boreholes'] + a['errors']} boreholes. A reading that failed (no valid JSON within the token limit) counts as wrong: the base model failed {base['all']['errors']}, Kilic-Eye {a['errors']}.
 
 ![Benchmark](figures/benchmark_all.png)
 
