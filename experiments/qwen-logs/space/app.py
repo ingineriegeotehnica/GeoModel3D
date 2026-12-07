@@ -136,7 +136,7 @@ def show_example(name):
 
 example_names = sorted(p.stem for p in EXAMPLES.glob("*.json")) if EXAMPLES.exists() else []
 
-with gr.Blocks(title="Kilic-Eye — borehole log reader", theme=gr.themes.Soft()) as demo:
+with gr.Blocks(title="Kilic-Eye — borehole log reader") as demo:
     gr.Markdown(f"""# 🪨 Kilic-Eye 0.8B — borehole log reader
 Kilic-Eye reads geotechnical **borehole logs** (boring logs) into structured JSON:
 - the borehole name, its coordinates and their system, ground level and final depth;
@@ -173,4 +173,4 @@ build 3-D ground models from your reports, use [**GeoModel3D**]({APP_URL}) in yo
         ex_pick.change(show_example, ex_pick, [ex_page, notes, live, head, lays, spt, js])
 
 if __name__ == "__main__":
-    demo.queue(max_size=8, default_concurrency_limit=1).launch()
+    demo.queue(max_size=8, default_concurrency_limit=1).launch(theme=gr.themes.Soft())   # Gradio 6: theme on launch()

@@ -448,6 +448,106 @@ def publish(run: str, repo: str, base_eval: str, tuned_eval: str, train_data: st
     return done
 
 
+# ---------- the playground Space (free CPU, showcase) ----------
+
+SPACE = "TUSTResearcher/Kilic-Eye-playground"
+MODEL = "TUSTResearcher/Kilic-Eye-0.8B"
+GRADIO = "6.33.0"   # pinned: the version the `test` stage passes with (also the Space's sdk_version)
+EXAMPLES = {"Japanese JACIC log (synthetic)": "ja", "Turkish sondaj log (synthetic)": "tr", "English log in feet (synthetic)": "en"}
+
+space_image = (modal.Image.debian_slim(python_version="3.12")
+               .apt_install("libgl1", "libglib2.0-0")
+               .pip_install_from_requirements(str(HERE / "space" / "requirements.txt"))
+               .pip_install(f"gradio=={GRADIO}")
+               .add_local_dir(HERE / "space", "/root/space"))
+
+
+@APP.function(image=image, gpu="L40S", volumes={"/vol": VOL}, secrets=SECRETS, timeout=3600)
+def space_examples(start: int = 5_000_000) -> dict:
+    """Ready-made readings for the Space, made exactly as the Space reads a PDF (text layer, layout, Kilic-Eye, validation)."""
+    import time, torch, xgrammar as xgr, pypdfium2 as pdfium
+    from playwright.sync_api import sync_playwright
+    from transformers import AutoModelForImageTextToText, AutoProcessor
+    import common, synth
+    out = pathlib.Path("/vol/space-examples"); out.mkdir(parents=True, exist_ok=True)
+    proc = AutoProcessor.from_pretrained(QWEN)
+    model = AutoModelForImageTextToText.from_pretrained("/vol/runs/kilic-eye-v1/final", dtype=torch.bfloat16, device_map="cuda")
+    schema = json.loads(pathlib.Path("/root/schema.json").read_text())
+    info = xgr.TokenizerInfo.from_huggingface(proc.tokenizer, vocab_size=model.get_output_embeddings().weight.shape[0])
+    grammar = xgr.GrammarCompiler(info).compile_json_schema(json.dumps(schema))
+    intro = "Document text (from the PDF's text or OCR; each line placed where it is on the page)"
+    want, made, seed = dict(EXAMPLES), {}, start
+    with sync_playwright() as pw:
+        page = pw.chromium.launch().new_page()
+        while want and seed < start + 400:
+            doc, answer, facts = synth.render(seed); seed += 1
+            name = next((n for n, f in want.items() if facts["family"] == f), None)
+            if not name or facts["difficulty"] == "easy" or (facts["family"] == "en" and "ft" not in json.dumps(answer)):
+                continue
+            page.set_content(doc, wait_until="load")
+            pdf_bytes = page.pdf(format="A4", print_background=True, prefer_css_page_size=True)
+            pdf = pdfium.PdfDocument(pdf_bytes)
+            if len(pdf) != 1:
+                continue   # the Space reads one page per run
+            pg = pdf[0]; scale = common.READ_DPI / 72
+            text = common.layout_text(common.text_layer_lines(pg, scale), pg.get_width() * scale)
+            document = f"--- page 1 ---\n{text}"
+            t0 = time.time()
+            raw, _, n_out = common.qwen_extract(torch, proc, model, grammar, intro, document, max_new_tokens=3000)
+            data = json.loads(raw)
+            checked = common.validate(data, schema, document)
+            (out / f"{name}.pdf").write_bytes(pdf_bytes)
+            pg.render(scale=110 / 72).to_pil().convert("RGB").save(out / f"{name}.png", optimize=True)
+            (out / f"{name}.json").write_text(json.dumps({"seed": seed - 1, "notes": ["Page 1: read from PDF text."], "data": data,
+                                                          "checked": checked, "seconds": round(time.time() - t0, 1),
+                                                          "output_tokens": n_out}, ensure_ascii=False))
+            made[name] = {"seed": seed - 1, "seconds": round(time.time() - t0, 1), "tokens": n_out,
+                          "status": [b["status"] for b in checked["boreholes"]]}
+            del want[name]
+    VOL.commit()
+    return made
+
+
+@APP.function(image=space_image, volumes={"/vol": VOL}, secrets=SECRETS, cpu=2.0, memory=16384, timeout=3600)
+def space_test() -> dict:
+    """The Space app as the Space runs it: build the page, open a ready-made example, read one example PDF live."""
+    import os, shutil, sys, time
+    shutil.copytree("/vol/space-examples", "/root/space/examples", dirs_exist_ok=True)
+    os.chdir("/root/space"); sys.path.insert(0, "/root/space")
+    import importlib.util   # by path: in this container the name `app` is already this training module
+    spec = importlib.util.spec_from_file_location("space_app", "/root/space/app.py")
+    space = importlib.util.module_from_spec(spec)
+    t0 = time.time(); spec.loader.exec_module(space)   # loads the private model with HF_TOKEN, compiles the grammar
+    load = round(time.time() - t0, 1)
+    names = space.example_names
+    shown = space.show_example(names[0])
+    pdf = f"/root/space/examples/{names[0]}.pdf"
+    t0 = time.time(); last = None
+    for last in space.read(pdf, 1, progress=lambda *a, **k: None):
+        pass
+    return {"load_s": load, "examples": names, "example_notes": shown[1][:200], "live_seconds": round(time.time() - t0, 1),
+            "live_notes": last[0][-300:], "boreholes_rows": len(last[2] or [])}
+
+
+@APP.function(image=space_image, volumes={"/vol": VOL}, secrets=SECRETS, timeout=1800)
+def space_deploy() -> dict:
+    """A private Space on free CPU hardware, the app files, the examples and the token secret."""
+    import os, re, shutil
+    from huggingface_hub import HfApi
+    api = HfApi()
+    d = pathlib.Path("/tmp/space"); shutil.copytree("/root/space", d)
+    shutil.copytree("/vol/space-examples", d / "examples", dirs_exist_ok=True)
+    readme = (d / "README.md").read_text()
+    readme = re.sub(r"^sdk: gradio\n", f"sdk: gradio\nsdk_version: {GRADIO}\n", readme, count=1, flags=re.M)
+    (d / "README.md").write_text(readme)
+    api.create_repo(SPACE, repo_type="space", space_sdk="gradio", private=True, exist_ok=True)
+    api.add_space_secret(SPACE, "HF_TOKEN", os.environ.get("HF_TOKEN") or os.environ["HUGGING_FACE_HUB_TOKEN"])
+    api.upload_folder(folder_path=str(d), repo_id=SPACE, repo_type="space", commit_message="Kilic-Eye playground")
+    rt = api.get_space_runtime(SPACE)
+    return {"space": f"https://huggingface.co/spaces/{SPACE}", "stage": rt.stage, "hardware": rt.hardware,
+            "private": api.space_info(SPACE).private, "files": sorted(p.relative_to(d).as_posix() for p in d.rglob("*") if p.is_file())}
+
+
 @APP.local_entrypoint()
 def main(stage: str = "gen", n: int = 6000, shard: int = 100, data: str = "v1", run: str = "ft1", epochs: float = 1.0,
          lr: float = 2e-5, start: int = 0, only: str = "", guard: bool = False, repo: str = "TUSTResearcher/Kilic-Eye-0.8B",
@@ -464,6 +564,9 @@ def main(stage: str = "gen", n: int = 6000, shard: int = 100, data: str = "v1", 
         print(json.dumps(publish.remote(run, repo, base_eval, tuned_eval, data, upload=upload, private=not public), indent=1))
     elif stage == "train":
         print(json.dumps(train.remote(data, run, epochs=epochs, lr=lr), indent=1))
+    elif stage in ("space-examples", "space-test", "space-deploy"):
+        fn = {"space-examples": space_examples, "space-test": space_test, "space-deploy": space_deploy}[stage]
+        print(json.dumps(fn.remote(), indent=1, ensure_ascii=False))
     elif stage == "eval":
         cases, sources = eval_cases()
         if only:
