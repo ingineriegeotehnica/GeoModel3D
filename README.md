@@ -2,7 +2,7 @@
 
 3-D geological models from borehole logs and CPTs, in the browser.
 
-> **Această versiune (fork ingineriegeotehnica)** adaugă: conturul amplasamentului și amprentele clădirilor din KMZ/KML (Google Earth), cu modelul decupat pe contur; exportul de imagine pe fundal alb pentru documentații; descrieri NP 074 și rezultate de laborator în română (șabloane în [docs/templates/ro](docs/templates/ro)); Stereo 70 corectat. Detalii în [CHANGELOG](CHANGELOG.md). Codul original: [kilickursat/GeoModel3D](https://github.com/kilickursat/GeoModel3D), licență Apache-2.0.
+> **Această versiune (fork ingineriegeotehnica)**, [deschide aplicația](https://ingineriegeotehnica.github.io/GeoModel3D/), adaugă: conturul amplasamentului și amprentele clădirilor din KMZ/KML (Google Earth), cu modelul decupat pe contur; exportul de imagine pe fundal alb pentru documentații; descrieri NP 074 și rezultate de laborator în română (șabloane în [docs/templates/ro](docs/templates/ro)); Stereo 70 corectat. Detalii în [CHANGELOG](CHANGELOG.md). Codul original: [kilickursat/GeoModel3D](https://github.com/kilickursat/GeoModel3D), licență Apache-2.0.
 
 [![Open the app](https://img.shields.io/badge/app-open-1f6fd1)](https://kilickursat.github.io/GeoModel3D/)
 [![Build](https://github.com/kilickursat/GeoModel3D/actions/workflows/build.yml/badge.svg)](https://github.com/kilickursat/GeoModel3D/actions/workflows/build.yml)
