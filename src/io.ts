@@ -20,6 +20,7 @@ import {applyUnitRules,japaneseLithologyRules,lithologyRules} from "./rules";
 import {propertyFromHeader,propertyKey,propertyDef,implausibleTests} from "./properties";
 import {EvidenceCollection,validateEvidence} from "./evidence";
 import {validateCorePhotos} from "./corePhoto";
+import {KmlContent,isKml,parseKml,ringArea,insideRing} from "./kml";
 
 export interface TextFile { name:string; text:string }
 // `alignments` names the lines read, when alignment files were among those imported; `cpts` the CPTs added.
@@ -41,7 +42,8 @@ export function decodeText(bytes:Uint8Array):string{
 
 
 // Header names are matched without case, punctuation or a unit in brackets: "Depth From (m)" is "depthfrom".
-const norm=(h:string)=>h.toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g,"").replace(/[^a-z0-9]/g,"");
+// Diacritics are dropped first, so Romanian headers ("Adâncime", "Cotă") match without them.
+const norm=(h:string)=>h.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g,"").replace(/[^a-z0-9]/g,"");
 // A length is in metres unless its unit names feet (the international foot, or the US survey foot written "US ft"),
 // centimetres or millimetres; any other unit, such as m, mbgl, mAOD or m NAP, is read as metres.
 const LENGTH_UNITS:Array<[RegExp,number,string]>=[
@@ -81,27 +83,27 @@ class Conversions {
 }
 const round=(v:number)=>Math.round(v*100)/100;
 const ALIASES={
-  id:["holeid","boreholeid","bhid","hole","borehole","bh","boreholename","boreholeno","holeno","locaid","locationid","location","pointid","name","id"],
-  x:["x","easting","east","e","xcoord","xcoordinate","collarx","locanate","locx"],
-  y:["y","northing","north","n","ycoord","ycoordinate","collary","locanatn","locy"],
-  z:["z","elevation","elev","collarz","collarelevation","groundlevel","groundelevation","gl","rl","collarrl","locagl","zcoord","level","height"],
-  depth:["depth","totaldepth","finaldepth","eoh","holedepth","enddepth","locafdep","maxdepth"],
+  id:["foraj","forajul","sondaj","holeid","boreholeid","bhid","hole","borehole","bh","boreholename","boreholeno","holeno","locaid","locationid","location","pointid","name","id"],
+  x:["x","easting","east","e","xcoord","xcoordinate","collarx","locanate","locx","ystereo70","est"],
+  y:["y","northing","north","n","ycoord","ycoordinate","collary","locanatn","locy","xstereo70","nord"],
+  z:["z","elevation","elev","collarz","collarelevation","groundlevel","groundelevation","gl","rl","collarrl","locagl","zcoord","level","height","cota","cotateren","cotaterenului","cotagurii"],
+  depth:["depth","totaldepth","finaldepth","eoh","holedepth","enddepth","locafdep","maxdepth","adancime","adancimefinala","adancimeforaj"],
   lat:["lat","latitude","localat","latdeg","ylat"],
   lon:["lon","long","lng","longitude","localon","londeg","xlon"],
-  from:["from","depthfrom","fromdepth","top","topdepth","depthtop","geoltop"],
-  to:["to","depthto","todepth","bottom","base","basedepth","bottomdepth","depthbase","depthbottom","geolbase"],
-  unit:["unit","unitid","unitcode","stratigraphicunit","geologicalunit","formation","stratum","geology","lithology","litho","lith","lithcode","geolgeol","geolleg","layer","soil","material","code"],
-  name:["name","unitname","description","desc"],
-  description:["description","desc","soildescription","logdescription","geoldesc","lithologydescription"],
-  water:["water","waterdepth","waterlevel","depthtowater","gwl","groundwater","groundwaterdepth","groundwaterlevel","wstgdpth"],
-  date:["date","waterdate","readingdate","measured","datetime"],
-  testDepth:["depth","testdepth","sampledepth","sampletop","depthtop","specdpth","samptop","isptop","from","top","depthm"],
+  from:["from","depthfrom","fromdepth","top","topdepth","depthtop","geoltop","dela","adancimedela","dela_m"],
+  to:["to","depthto","todepth","bottom","base","basedepth","bottomdepth","depthbase","depthbottom","geolbase","panala","adancimepanala"],
+  unit:["unit","unitid","unitcode","stratigraphicunit","geologicalunit","formation","stratum","geology","lithology","litho","lith","lithcode","geolgeol","geolleg","layer","soil","material","code","strat","stratul","codstrat"],
+  name:["name","unitname","description","desc","denumire","denumirestrat","descriere"],
+  description:["description","desc","soildescription","logdescription","geoldesc","lithologydescription","descriere","descrierea","descriereastratului","descrierestrat"],
+  water:["water","waterdepth","waterlevel","depthtowater","gwl","groundwater","groundwaterdepth","groundwaterlevel","wstgdpth","nh","nivelapa","nivelhidrostatic","nivelulapei","nivelapasubterana"],
+  date:["date","waterdate","readingdate","measured","datetime","data"],
+  testDepth:["depth","testdepth","sampledepth","sampletop","depthtop","specdpth","samptop","isptop","from","top","depthm","adancimeproba","adancime"],
   testTo:["to","samplebase","depthbase","base","bottom","sampbase","specbase"],
   blows:["blows","blowcount","totalblows","sptblows"],
   penetration:["penetration","penetrationmm","pen","totalpenetration"],
   property:["property","parameter","test","quantity","measurand"],
   value:["value","result","reading","measuredvalue"],
-  color:["color","colour","hex","rgb"],
+  color:["color","colour","hex","rgb","culoare"],
   erosive:["erosive","erosion","erosivebase","unconformity"],
   gamma:["gamma","unitweight","bulkunitweight","gammabulk","gammaknm3"],
   gammaSat:["gammasat","saturatedunitweight","gammasaturated","satunitweight"],
@@ -1030,7 +1032,7 @@ function lineColumns(header:string[]){
   return found;
 }
 // Columns that only borehole tables have, and names that only an alignment would carry.
-const BOREHOLE_COLUMNS=new Set(["holeid","boreholeid","bhid","hole","borehole","bh","boreholename","boreholeno","holeno","locaid","locationid","from","to","depthfrom","depthto","fromdepth","todepth","depth","unit","description","lithology","geology","soil","blows","waterdepth"]);
+const BOREHOLE_COLUMNS=new Set(["holeid","boreholeid","bhid","hole","borehole","bh","boreholename","boreholeno","holeno","locaid","locationid","from","to","depthfrom","depthto","fromdepth","todepth","depth","unit","description","lithology","geology","soil","blows","waterdepth","foraj","forajul","sondaj","dela","panala","adancime","strat","descriere","nh","nivelapa"]);
 const ID_COLUMNS=new Set(["id","name","point","pointid","no","number","label"]);
 const LINE_NAME=/align|centre.?line|center.?line|route|tunnel|track|chainage|profile|線形|中心線|路線|縦断/i;
 const CHAINAGE_LIKE=/^(-?\d+)\+(\d{3}(?:\.\d+)?)$/;
@@ -1316,23 +1318,94 @@ function readAlignmentFiles(lineFiles:TextFile[],profiles:TextFile[],project:Geo
   return [...names];
 }
 
+// ---------- Google Earth outlines and placemarks ----------
+
+function readKmlFiles(files:TextFile[]):KmlContent{
+  const all:KmlContent={rings:[],points:[]};
+  for(const f of files){const c=parseKml(f.text);all.rings.push(...c.rings);all.points.push(...c.points)}
+  if(!all.rings.length&&!all.points.length)throw new Error(`${files.map(f=>f.name).join(", ")}: no closed outline, polygon or placemark found`);
+  return all;
+}
+const idKey=(s:string)=>s.trim().toUpperCase().replace(/[\s_-]+/g,"");
+// Collars without positions take those of the placemarks named like them, before the project is assembled; a log
+// without any collar row gets one there, at ground level 0 (relative levels, as on many borehole sheets).
+function placeCollarsFromKml(t:Tables,kml:KmlContent){
+  const marks=new Map(kml.points.map(p=>[idKey(p.name),p]));
+  const placed:string[]=[],created:string[]=[];
+  for(const id of t.intervals.keys()){
+    const p=marks.get(idKey(id));
+    if(!p)continue;
+    let c=t.collars.get(id);
+    if(!c){c={x:NaN,y:NaN,z:0};t.collars.set(id,c);created.push(id)}
+    if(!(Number.isFinite(c.x)&&Number.isFinite(c.y))){c.lon=p.lon;c.lat=p.lat;placed.push(id)}
+  }
+  if(placed.length)t.warnings.push(`Positions from the Google Earth placemarks: ${placed.join(", ")}`);
+  if(created.length)t.warnings.push(`No collar row for ${created.join(", ")}: ground level taken as 0 m (relative levels)`);
+}
+// The largest closed outline is the site boundary the model is cut to, the others footprints drawn on the ground.
+// Placemarks named like boreholes move them to their positions.
+function attachKml(project:GeoProject,kml:KmlContent,warnings:string[]):GeoProject{
+  let crs=projectCrs(project),next:GeoProject={...project};
+  if(!crs){
+    const geo=[...kml.rings.flatMap(r=>r.points),...kml.points];
+    const lon=geo.reduce((a,q)=>a+q.lon,0)/geo.length,lat=geo.reduce((a,q)=>a+q.lat,0)/geo.length;
+    const e=suggestCrs(lon,lat)[0];
+    crs=e;next={...next,crs:e.name,crsCode:e.code};
+    warnings.push(`Google Earth positions placed in ${e.name}${e.code?` (${e.code})`:""}, suggested for their location`);
+  }
+  const P=(q:{lon:number;lat:number})=>toProjected(crs!,q.lon,q.lat);
+  // Google Earth names new paths "Untitled Path" ("Cale fără titlu" in Romanian): such outlines get plain names.
+  const generic=/^(untitled|cale f[ăa]r[ăa] titlu|poligon f[ăa]r[ăa] titlu|traseu f[ăa]r[ăa] titlu|contur \d+$)/i;
+  const rings=kml.rings.map(r=>({name:r.name,points:r.points.map(P)})).sort((a,b)=>ringArea(b.points)-ringArea(a.points));
+  rings.forEach((r,i)=>{if(generic.test(r.name.trim()))r.name=i===0?"Amplasament":`Construcție ${i}`});
+  if(rings.length){
+    next.boundary=rings[0].points;
+    next.footprints=rings.slice(1).map(r=>({name:r.name,points:r.points}));
+    warnings.push(`Site boundary: ${rings[0].name}, ${Math.round(ringArea(rings[0].points)).toLocaleString("en-US")} m²${rings.length>1?`; ${rings.length-1} outline${rings.length>2?"s":""} drawn as footprint${rings.length>2?"s":""} (${rings.slice(1).map(r=>`${r.name}, ${Math.round(ringArea(r.points)).toLocaleString("en-US")} m²`).join("; ")})`:""}`);
+  }
+  const marks=new Map(kml.points.map(p=>[idKey(p.name),p])),moved:string[]=[];
+  next.boreholes=project.boreholes.map(b=>{
+    const p=marks.get(idKey(b.id));
+    if(!p)return b;
+    const q=P(p),d=Math.hypot(b.x-q.x,b.y-q.y);
+    if(Number.isFinite(d)&&d<0.05)return b;
+    moved.push(Number.isFinite(d)?`${b.id} (${round(d)} m)`:b.id);
+    return {...b,x:q.x,y:q.y};
+  });
+  if(moved.length)warnings.push(`Borehole positions set from the Google Earth placemarks: ${moved.join(", ")}`);
+  if(next.boundary){
+    const out=next.boreholes.filter(b=>Number.isFinite(b.x)&&!insideRing(next.boundary!,b));
+    if(out.length)warnings.push(`Outside the site boundary: ${out.map(b=>b.id).join(", ")}; the model is cut to the boundary`);
+  }
+  return next;
+}
+
 // ---------- entry point ----------
 
 // Terrain grids (.asc, gridded .xyz) attach to the boreholes imported with them, or to `current` when they come alone;
 // so do alignments (CSV, GeoJSON, DXF) and design profiles. `declared` is the coordinate system of CSV tables
 // (positions given by latitude and longitude are placed in it).
-export function importFiles(files:TextFile[],current?:GeoProject,declared?:Crs):ImportResult{
+export function importFiles(files:TextFile[],current?:GeoProject,declared?:Crs,kml?:KmlContent):ImportResult{
   if(!files.length)throw new Error("No files to import");
   if(files.some(f=>isBedReviewCsv(f.text))){
     if(files.length!==1)throw new Error("Import the bed review worksheet on its own after opening its project.");
     if(!current)throw new Error("Open the source project before importing its bed review worksheet.");
     return {project:applyBedAssignments(current,readBedReviewCsv(files[0].text)),warnings:[]};
   }
+  // Google Earth outlines and placemarks attach to the boreholes imported with them, or to the project shown.
+  const kmlFiles=files.filter(f=>isKml(f.name,f.text));
+  if(kmlFiles.length){
+    const kml=readKmlFiles(kmlFiles),rest=files.filter(f=>!kmlFiles.includes(f));
+    const result=rest.length?importFiles(rest,current,declared,kml):current?{project:{...current},warnings:[]}:null;
+    if(!result)throw new Error("Import the boreholes with the KMZ/KML file, or open a project first");
+    result.project=attachKml(result.project,kml,result.warnings);
+    return result;
+  }
   const lineFiles=files.filter(f=>!isTerrainFile(f.name,f.text)&&(isLandXml(f.text)||isDxf(f)||isGeoJsonLines(f)||lineTableKind(f)==="line"));
   const profiles=files.filter(f=>!isTerrainFile(f.name,f.text)&&lineTableKind(f)==="profile");
   if(lineFiles.length||profiles.length){
     const rest=files.filter(f=>!lineFiles.includes(f)&&!profiles.includes(f));
-    const result=rest.length?importFiles(rest,current,declared):current?{project:{...current},warnings:[]}:null;
+    const result=rest.length?importFiles(rest,current,declared,kml):current?{project:{...current},warnings:[]}:null;
     if(!result)throw new Error("Load or import boreholes before adding an alignment");
     result.alignments=readAlignmentFiles(lineFiles,profiles,result.project,result.warnings);
     return result;
@@ -1343,7 +1416,7 @@ export function importFiles(files:TextFile[],current?:GeoProject,declared?:Crs):
   if(cptFiles.length){
     const rest=files.filter(f=>!cptFiles.includes(f)),warnings:string[]=[],reads=readCptFiles(cptFiles,warnings);
     if(!rest.length)return cptsAlone(reads,current,cptFiles.length===1?cptFiles[0].name.replace(/\.[^.]+$/,""):"Imported CPTs",warnings);
-    const result=importFiles(rest,current,declared);
+    const result=importFiles(rest,current,declared,kml);
     result.warnings.push(...warnings);
     result.cpts=placeCpts(result.project,reads,result.warnings);
     return result;
@@ -1352,7 +1425,7 @@ export function importFiles(files:TextFile[],current?:GeoProject,declared?:Crs):
   if(grids.length){
     const terrain:TerrainGrid=readTerrain(grids[0].name,grids[0].text);
     const note=`Terrain from ${grids[0].name}: ${terrain.ncols} × ${terrain.nrows} cells of ${round(terrain.dx)} × ${round(terrain.dy)} m`;
-    const result=rest.length?importFiles(rest):current?{project:{...current},warnings:[]}:null;
+    const result=rest.length?importFiles(rest,undefined,undefined,kml):current?{project:{...current},warnings:[]}:null;
     if(!result)throw new Error("Load or import boreholes before adding a terrain grid");
     result.project.terrain=terrain;
     result.warnings.unshift(note,...grids.slice(1).map(f=>`Only one terrain grid is used; ${f.name} was ignored`));
@@ -1380,6 +1453,7 @@ export function importFiles(files:TextFile[],current?:GeoProject,declared?:Crs):
   }
   const t:Tables={collars:new Map(),intervals:new Map(),units:[],warnings:[]};
   for(const f of files)readCsvTable(f,t);
+  if(kml)placeCollarsFromKml(t,kml);
   // CPT tables without logs join the project shown, or make a project of their own.
   if(!t.intervals.size&&t.cpts?.size)return cptsAlone(cptReads(t),current,files.length===1?files[0].name.replace(/\.[^.]+$/,""):"Imported CPTs",[...t.warnings]);
   if(!t.intervals.size)throw new Error("No interval table found: the CSV files need hole id, from, to and unit columns");

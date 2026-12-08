@@ -34,6 +34,7 @@ import {calculateCoreRun} from "./corePhoto";
 import {showCorridor} from "./corridorView";
 import {agreement,askAgreement,withdrawAgreement} from "./agreement";
 import {chooseImageExport,exportImages,projectWithoutPagePreviews} from "./exportImages";
+import {isKmz,unzipKml,densifyRing} from "./kml";
 import {loadReader} from "./reader";
 import {modelCacheSize,removeModelCache} from "./modelcache";
 import {crossValidation,CrossValidation} from "./validation";
@@ -115,7 +116,7 @@ let origin={x:0,y:0,z:0},extent=1,sectionBuffer=1;
 // `field` colours the section: "units", a stress (sv, u, s) or a measured property. `alignment` is the line the section
 // follows, an index into the project's alignments, or -1 for a straight section by azimuth and offset; `chainage` is
 // the marker on that line, and `step` the step of its table by chainage.
-const view={azimuth:0,offset:0,ve:1,cut:false,flip:false,xray:false,exact:false,volumes:true,horizons:true,boreholes:true,cpts:true,labels:true,terrain:true,map:false,mapSource:"osm",panel:!compact(),hidden:new Set<string>(),field:"units",alignment:-1,chainage:0,step:10};
+const view={azimuth:0,offset:0,ve:1,cut:false,flip:false,xray:false,exact:false,volumes:true,horizons:true,boreholes:true,cpts:true,labels:true,terrain:true,white:false,map:false,mapSource:"osm",panel:!compact(),hidden:new Set<string>(),field:"units",alignment:-1,chainage:0,step:10};
 let field:SectionField|null=null,weights:UnitWeight[]=[];
 // The logged materials, where the section shows them (view.field "materials").
 let materials:SectionMaterials|undefined;
@@ -242,12 +243,41 @@ function buildContent(){
     content.add(holeMesh);
   }
   buildCpts(radius);
+  buildFootprints();
 
   const size=niceCeil(extent*1.35),grid=new THREE.GridHelper(size,10,0xb4bec8,0xd3d9df);
   gridHelper=grid;
+  grid.visible=!view.white;
   grid.rotation.x=Math.PI/2;
   grid.position.z=model.base-origin.z-(b.maxZ-b.minZ)*0.03;
   content.add(grid);
+}
+// Footprints from the site file (buildings, excavations): their outline draped on the ground, a little above it, and
+// their name at the centre. The ground is the model's top surface; off the model the outline is not drawn.
+function buildFootprints(){
+  const rings=project.footprints??[];
+  if(!rings.length||!model.triangles.length)return;
+  const b=modelBounds(model),lift=Math.max(0.05,(b.maxZ-b.minZ)*0.004),pos:number[]=[];
+  const step=Math.max(0.5,extent/200);
+  for(const f of rings){
+    const pts=densifyRing(f.points,step).map(q=>({q,z:sampleModel(model,q.x,q.y)?.[0]}));
+    pts.forEach((a,i)=>{const c=pts[(i+1)%pts.length];if(a.z!==undefined&&c.z!==undefined)pos.push(a.q.x-origin.x,a.q.y-origin.y,a.z+lift-origin.z,c.q.x-origin.x,c.q.y-origin.y,c.z+lift-origin.z)});
+    const cx=f.points.reduce((s,q)=>s+q.x,0)/f.points.length,cy=f.points.reduce((s,q)=>s+q.y,0)/f.points.length,cz=sampleModel(model,cx,cy)?.[0];
+    if(cz===undefined)continue;
+    const el=document.createElement("div");
+    el.className="bh-label footprint-label";
+    el.textContent=f.name;
+    const label=new CSS2DObject(el);
+    label.position.copy(local(cx,cy,cz+lift));
+    label.center.set(0.5,0.5);
+    labels.push(label);
+    content.add(label);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+  const material=new THREE.LineBasicNodeMaterial({color:0xc0392b});
+  material.maskNode=keepFragment;
+  content.add(new THREE.LineSegments(geo,material));
 }
 function niceCeil(v:number){const p=10**Math.floor(Math.log10(v));return Math.ceil(v/p)*p}
 // Each CPT: an axis from its start to its deepest reading, and its cone resistance as a filled outline out to the right
@@ -903,7 +933,7 @@ toolbar.id="sheet-tools";
 toolbar.innerHTML=`${sheetHead("View")}
 <div class="files">
   <button class="import">Import…</button>
-  <input class="file" type="file" multiple hidden accept=".csv,.tsv,.txt,.ags,.json,.xml,.gef,.asc,.xyz,.geojson,.dxf${pdfReading?","+DOCUMENTS:""}">
+  <input class="file" type="file" multiple hidden accept=".csv,.tsv,.txt,.ags,.json,.xml,.gef,.asc,.xyz,.geojson,.dxf,.kml,.kmz${pdfReading?","+DOCUMENTS:""}">
   <input class="pdf-file" type="file" multiple hidden accept="${DOCUMENTS}">
   <details class="menu export"><summary>Export</summary><div>
     <button data-export="report-A3" title="Opens the print dialog: choose Save as PDF">Report, A3 (PDF)</button>
@@ -920,6 +950,7 @@ toolbar.innerHTML=`${sheetHead("View")}
     <button data-export="tests">Tests (CSV)</button>
     <button data-export="cpts" class="cpt-only">CPTs (CSV)</button>
     <hr>
+    <button data-export="png" title="The 3-D view as shown, on white, with its labels, at twice the screen resolution">Image for documents (PNG)</button>
     <button data-export="glb">3-D model (GLB)</button>
     <button data-export="usdz" title="Opens in AR Quick Look on iPhone and iPad">3-D model for AR (USDZ)</button>
   </div></details>
@@ -945,6 +976,7 @@ toolbar.innerHTML=`${sheetHead("View")}
       <label><input type="checkbox" data-view="xray">See-through</label>
       <label><input type="checkbox" data-view="terrain" checked>Terrain</label>
       <label><input type="checkbox" data-view="exact" title="Unlit colours, exactly as in the legend">Flat colours</label>
+      <label><input type="checkbox" data-view="white" title="White background without the grid, as in reports">White background</label>
     </div>
     <label class="ve-pick"><span>Vertical exaggeration</span><input type="range" class="ve" min="1" max="10" step="0.5"><output class="ve-out"></output></label>
     <div class="geo">
@@ -1574,7 +1606,7 @@ async function importFileList(list:FileList|File[]){
   if(!others.length){if(pdfs.length)void readPdfs(pdfs);return}
   const mode=document.body.dataset.mode,shown=project,context=mode==="input"?workspace.draftContext():workspaceContext;
   try{
-    const files=await Promise.all(others.map(async f=>({name:f.name,text:decodeText(new Uint8Array(await f.arrayBuffer()))})));
+    const files=await Promise.all(others.map(async f=>{const bytes=new Uint8Array(await f.arrayBuffer());return isKmz(f.name)?{name:f.name.replace(/\.kmz$/i,".kml"),text:await unzipKml(bytes)}:{name:f.name,text:decodeText(bytes)}}));
     const review=files.find(f=>isBedReviewCsv(f.text));
     if(review){
       if(files.length!==1||pdfs.length)throw new Error("Import one bed review worksheet at a time, after opening its project.");
@@ -1685,6 +1717,7 @@ function exportAs(kind:string){
   }
   if(kind.startsWith("report-"))void printReport(kind==="report-A4"?"A4":"A3");
   if(kind==="usdz"||kind==="glb")void exportModel(kind,slug);
+  if(kind==="png")exportDocumentImage(slug);
 }
 // The model as shown, for augmented reality: 30 cm across, with the view's exaggeration and without the hidden units,
 // carrying the credits of its data. Where Safari offers AR Quick Look, the USDZ opens in it.
@@ -1709,6 +1742,53 @@ async function exportModel(format:"usdz"|"glb",slug:string){
   }catch(err){showNotice("3-D model could not be made",[(err as Error).message],true)}
 }
 
+// The background: white without the grid for documents, or the usual grey with it.
+function applyBackground(){
+  scene.background=new THREE.Color(view.white?0xffffff:0xeef1f4);
+  if(gridHelper)gridHelper.visible=!view.white;
+  document.body.classList.toggle("white-view",view.white);
+  invalidate();
+}
+// The 3-D view as shown, for a report or a study: rendered on white at twice the screen resolution, without the grid,
+// with the labels shown on screen drawn into the image, and cropped to the model.
+function exportDocumentImage(slug:string){
+  if(renderingStopped){showNotice("Image",["The view is not being drawn; reload the page and try again."],true);return}
+  const background=scene.background,ratio=renderer.getPixelRatio(),size=renderer.getSize(new THREE.Vector2());
+  scene.background=new THREE.Color(0xffffff);
+  if(gridHelper)gridHelper.visible=false;
+  let url:string|undefined;
+  try{
+    renderer.setPixelRatio(Math.max(2,ratio));
+    renderer.setSize(size.x,size.y,false);
+    renderer.render(scene,camera);
+    const src=renderer.domElement,k=src.width/Math.max(1,src.clientWidth),box=src.getBoundingClientRect();
+    const out=document.createElement("canvas");
+    out.width=src.width;out.height=src.height;
+    const g=out.getContext("2d")!;
+    g.fillStyle="#ffffff";g.fillRect(0,0,out.width,out.height);
+    g.drawImage(src,0,0);
+    g.textBaseline="middle";
+    for(const el of labelRenderer.domElement.querySelectorAll<HTMLElement>(":scope > div")){
+      if(el.style.display==="none"||!el.textContent?.trim())continue;
+      const r=el.getBoundingClientRect();
+      if(!r.width||r.right<box.left||r.left>box.right||r.bottom<box.top||r.top>box.bottom)continue;
+      const cs=getComputedStyle(el),x=(r.left-box.left)*k,y=(r.top-box.top)*k,w=r.width*k,h=r.height*k;
+      if(cs.backgroundColor&&!/rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor)){g.fillStyle=cs.backgroundColor;g.beginPath();g.roundRect(x,y,w,h,3*k);g.fill()}
+      g.fillStyle=cs.color;
+      g.font=`${cs.fontWeight} ${parseFloat(cs.fontSize)*k}px ${cs.fontFamily}`;
+      g.fillText(el.textContent.trim(),x+parseFloat(cs.paddingLeft||"0")*k,y+h/2);
+    }
+    url=cropToContent(out,8000);
+  }catch{url=undefined}
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(size.x,size.y,false);
+  scene.background=background;
+  if(gridHelper)gridHelper.visible=!view.white;
+  invalidate();
+  if(!url){showNotice("Image",["The renderer gave a blank image; try again, or use the WebGL renderer from the Help menu."],true);return}
+  const bytes=Uint8Array.from(atob(url.split(",")[1]),c=>c.charCodeAt(0));
+  download(`${slug}-3d.png`,bytes,"image/png");
+}
 // The 3-D view as a PNG: rendered on white without the grid or the room kept for the section panel, and cropped
 // to the model. A blank capture, as a renderer may give, is left out.
 function captureView(){
@@ -1722,7 +1802,7 @@ function captureView(){
     renderer.render(scene,camera);
     url=cropToContent(renderer.domElement);
   }catch{url=undefined}
-  if(gridHelper)gridHelper.visible=true;
+  if(gridHelper)gridHelper.visible=!view.white;
   scene.background=background;
   updateViewOffset(true);
   invalidate();
@@ -1817,8 +1897,9 @@ app.addEventListener("click",e=>{
 });
 [...toolbar.querySelectorAll<HTMLInputElement>("[data-view]"),...controlsBar.querySelectorAll<HTMLInputElement>("[data-view]")].forEach(input=>{
   input.onchange=()=>{
-    const key=input.dataset.view as "volumes"|"horizons"|"boreholes"|"cpts"|"labels"|"terrain"|"map"|"cut"|"flip"|"xray"|"exact";
+    const key=input.dataset.view as "volumes"|"horizons"|"boreholes"|"cpts"|"labels"|"terrain"|"map"|"cut"|"flip"|"xray"|"exact"|"white";
     view[key]=input.checked;
+    if(key==="white")applyBackground();
     if(key==="cut"||key==="flip"||key==="xray")updateSection();else applyDisplay();
     if(key==="map")void updateMap();
     syncControls();

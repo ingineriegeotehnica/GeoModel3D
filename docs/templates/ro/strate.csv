@@ -1,0 +1,4 @@
+Strat,Denumire,Culoare,Greutate volumica (kN/m3),Coeziune CU (kPa),Unghi de frecare CU (grade),Eoed (MPa),Sursa
+S1,Umplutură,#b48a68,18,,,,Estimat
+S2,Argilă PUCM,#6f665a,18.4,18,12.5,7.2,Media probelor netulburate
+S3,Nisip saturat,#c07b3a,19.5,0,30,,Estimat

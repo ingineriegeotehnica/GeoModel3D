@@ -1,3 +1,4 @@
+import {insideRing} from "./kml";
 import {GeoModel,sampleModel} from "./model";
 import {materialColumn,type MaterialField} from "./materialField";
 import {Section,sectionRuns,joined} from "./section";
@@ -117,6 +118,19 @@ export function sectionSvg(model:GeoModel,s:Section,o:SectionSvgOptions){
       out.push(`<polygon points="${[...top,...bottom].join(" ")}" fill="${fill}" stroke="${fill}" stroke-width="0.5"><title>${esc(u.name)}</title></polygon>`);
     }
   });
+  // Footprints the section crosses (buildings, excavations): a bar above the ground where the line is inside them.
+  for(const f of model.project.footprints??[]){
+    let a=-1;
+    const draw=(i:number,j:number)=>{
+      const top=Math.min(...span(i,j).map(q=>Y(s.z[0][q])))-6,x0=X(s.s[i]),x1=X(s.s[j]);
+      out.push(`<rect x="${x0.toFixed(1)}" y="${(top-4).toFixed(1)}" width="${Math.max(1,x1-x0).toFixed(1)}" height="4" fill="#c0392b"><title>${esc(f.name)}</title></rect><text x="${(x0+3).toFixed(1)}" y="${(top-8).toFixed(1)}" text-anchor="start" font-size="10" fill="#c0392b">${esc(f.name)}</text>`);
+    };
+    for(let j=0;j<s.s.length;j++){
+      const inside=insideRing(f.points,{x:s.x[j],y:s.y[j]});
+      if(inside&&a<0)a=j;
+      if((!inside||j===s.s.length-1)&&a>=0){draw(a,inside?j:Math.max(a,j-1));a=-1}
+    }
+  }
   if(field&&scale){
     // Cells of about 4 px, merged down each column where the band does not change, clipped to the model.
     const K=model.units.length,id=`field-clip-${++clipIds}`,cell=Math.max(2,Math.min(5,pw/320));

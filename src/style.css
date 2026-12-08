@@ -629,3 +629,6 @@ body[data-mode="input"] :is(.panel,.section-control,.section-view,.view-menu,.no
 .ws-groundwater{display:grid;gap:10px;border:1px solid var(--border);border-radius:var(--radius);padding:12px;min-width:0}
 .ws-groundwater legend{font-weight:600}
 .ws-groundwater label:has(input[type=checkbox]){display:block}
+
+.footprint-label{color:#c0392b;box-shadow:0 0 0 1px rgba(192,57,43,.5)}
+body.white-view{--view-bg:#ffffff}

@@ -59,7 +59,25 @@ const IGNEOUS="granite|granodiorite|tonalite|monzonite|syenite|diorite|gabbro|no
   "ignimbrite|agglomerate|pumice|scoria|tuff|lapillistone|hyaloclastite|volcanic breccia";
 const METAMORPHIC="gneiss|schist|phyllite|slate|quartzite|marble|hornfels|amphibolite|eclogite|granulite|migmatite|"+
   "mylonite|cataclasite|greenstone|metabasalt|metagabbro|skarn|serpentinised peridotite";
+// Romanian descriptions (NP 074, SR EN ISO 14688, STAS 1243) name the soil first, then its qualities: "Argilă prăfoasă,
+// cafenie, plastic vârtoasă". Swelling and shrinking clays (PUCM), marly clays and loess-like silts that collapse on
+// wetting (PSU) are kept apart from the plain soils, as Romanian studies treat them as their own layers.
+// A description counts as Romanian by its diacritics or its usual terms, so that French "argile" or Portuguese "argila"
+// keep their own rules.
+const RO="^(?=.*(?:[ăâîșşțţ]|prafo|nisipo|argilo|vartoas|indesa|cenusi|maroni|plastic|umplutur|pucm|sol vegetal|dala de beton))\\s*";
+export const romanianLithologyRules:UnitRule[]=[
+  {match:RO+"(umplutur|sol vegetal|p[ăa]m[âa]nt vegetal|strat vegetal|dal[ăa] de beton|beton\\b|asfalt|moloz|balast)",unit:"Umplutură"},
+  {match:RO+"turb",unit:"Turbă"},
+  {match:RO+"(argil|praf)[^.]*(pucm|umfl[ăa]ri\\s+(și|si|ş)\\s+contrac)",unit:"Argilă PUCM"},
+  {match:RO+"(praf|argil)[^.]*(loess|macropor|\\bpsu\\b|sensibil[ăae]?\\s+la\\s+umezire)",unit:"Praf loessoid (PSU)"},
+  {match:RO+"(argil[^.]*marn|marn)",unit:"Argilă marnoasă"},
+  {match:RO+"argil",unit:"Argilă"},
+  {match:RO+"praf",unit:"Praf"},
+  {match:RO+"nisip",unit:"Nisip"},
+  {match:RO+"(pietri|bolov)",unit:"Pietriș"}
+];
 export const lithologyRules:UnitRule[]=[
+  ...romanianLithologyRules,
   // Road layers are made ground too: aggregate, granular base and subbase, base course.
   {match:"made ground|\\b(?:back)?fill\\b|top\\s?soil|concrete|asphalt|tarmac|rubble|hardcore|\\bbrick|\\bslag\\b|\\baggregate\\b|granular (?:base|sub-?base)|base course|\\bsub-?base\\b|antropogeen|ophoging|^\\s*aangevulde\\s+grond\\b|\\bpuin\\b|\\bbeton\\b|remblai|terrain rapporté|terre végétale|auff[üu]llung|mutterboden|relleno|aterro|riporto",unit:"Made ground"},
   {match:firstNoun("peat"),unit:"Peat"},

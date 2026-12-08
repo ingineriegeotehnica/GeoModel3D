@@ -68,6 +68,10 @@ export interface GeoProject {
   evidence?:EvidenceCollection;
   // Registered core photographs and reviewed photo-derived observations. These are separate from measured tests.
   corePhotos?:CoreCollection;
+  /** The site boundary, in the project's coordinates: the model is cut to it instead of ending at the boreholes. */
+  boundary?:Array<{x:number;y:number}>;
+  /** Outlines drawn on the ground (buildings, excavations), in the project's coordinates. */
+  footprints?:Array<{name:string;points:Array<{x:number;y:number}>}>;
 }
 
 export function boreholeDepth(b:Borehole){return Math.max(b.depth??0,...b.intervals.map(i=>i.to))}

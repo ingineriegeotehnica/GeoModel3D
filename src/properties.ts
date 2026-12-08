@@ -12,20 +12,31 @@ export interface PropertyDef {
 
 export const properties:PropertyDef[]=[
   {key:"N",name:"SPT N-value",symbol:"N",unit:"",decimals:0,range:[0,500],aliases:["n","spt","sptn","nvalue","nspt","n60","blowcount","isptnval"]},
-  {key:"w",name:"Water content",symbol:"w",unit:"%",decimals:1,range:[0,1500],aliases:["w","wn","wc","mc","nmc","moisture","moisturecontent","watercontent","naturalwatercontent","naturalmoisturecontent","lnmcmc"]},
-  {key:"gamma",name:"Bulk unit weight",symbol:"γ",unit:"kN/m³",decimals:1,range:[8,30],aliases:["gamma","γ","γt","gammat","unitweight","bulkunitweight","gammabulk"]},
-  {key:"gammaDry",name:"Dry unit weight",symbol:"γd",unit:"kN/m³",decimals:1,range:[4,25],aliases:["gammad","gammadry","γd","dryunitweight"]},
-  {key:"LL",name:"Liquid limit",symbol:"wL",unit:"%",decimals:0,range:[0,1000],aliases:["ll","wl","liquidlimit","llplll"]},
-  {key:"PL",name:"Plastic limit",symbol:"wP",unit:"%",decimals:0,range:[0,500],aliases:["pl","wp","plasticlimit","llplpl"]},
-  {key:"PI",name:"Plasticity index",symbol:"IP",unit:"%",decimals:0,range:[0,800],aliases:["pi","ip","plasticityindex","llplpi"]},
-  {key:"fines",name:"Fines content",symbol:"F",unit:"%",decimals:0,range:[0,100],aliases:["fines","finescontent","fc","passing63um","passing75um","p200","gragfine"]},
+  {key:"w",name:"Water content",symbol:"w",unit:"%",decimals:1,range:[0,1500],aliases:["w","wn","wc","mc","nmc","moisture","moisturecontent","watercontent","naturalwatercontent","naturalmoisturecontent","lnmcmc","umiditate","umiditatenaturala","umiditateanaturala"]},
+  {key:"gamma",name:"Bulk unit weight",symbol:"γ",unit:"kN/m³",decimals:1,range:[8,30],aliases:["gamma","γ","γt","gammat","unitweight","bulkunitweight","gammabulk","greutatevolumica","greutateavolumica"]},
+  {key:"gammaDry",name:"Dry unit weight",symbol:"γd",unit:"kN/m³",decimals:1,range:[4,25],aliases:["gammad","gammadry","γd","dryunitweight","greutatevolumicainstareuscata","greutateavolumicainstareuscata","gammaduscat"]},
+  {key:"LL",name:"Liquid limit",symbol:"wL",unit:"%",decimals:0,range:[0,1000],aliases:["ll","wl","liquidlimit","llplll","limitasuperioaradeplasticitate","limitadecurgere"]},
+  {key:"PL",name:"Plastic limit",symbol:"wP",unit:"%",decimals:0,range:[0,500],aliases:["pl","wp","plasticlimit","llplpl","limitainferioaradeplasticitate","limitadeframantare"]},
+  {key:"PI",name:"Plasticity index",symbol:"IP",unit:"%",decimals:0,range:[0,800],aliases:["pi","ip","plasticityindex","llplpi","indicedeplasticitate","indiceledeplasticitate"]},
+  {key:"fines",name:"Fines content",symbol:"F",unit:"%",decimals:0,range:[0,100],aliases:["fines","finescontent","fc","passing63um","passing75um","p200","gragfine","fractiunefina","fine"]},
   {key:"organic",name:"Organic content",symbol:"OC",unit:"%",decimals:1,range:[0,100],aliases:["organic","organiccontent","organicmatter","organicmattercontent","om","loi"]},
   {key:"su",name:"Undrained shear strength",symbol:"su",unit:"kPa",decimals:0,range:[0,5000],aliases:["su","cu","undrainedshearstrength","undrainedstrength","tritcu","lvanvnpk","ivanivan","lpenppen"]},
   {key:"qu",name:"Unconfined compressive strength",symbol:"qu",unit:"kPa",decimals:0,range:[0,50000],aliases:["qu","unconfinedcompressivestrength"]},
   {key:"ucs",name:"Uniaxial compressive strength",symbol:"σc",unit:"MPa",decimals:1,range:[0,500],aliases:["ucs","σc","sigmac","uniaxialcompressivestrength","rucsucs"]},
-  {key:"c",name:"Effective cohesion",symbol:"c′",unit:"kPa",decimals:0,range:[0,1000],aliases:["c","ceff","cprime","cohesion","effectivecohesion","tregcoh","shbgpcoh"]},
-  {key:"phi",name:"Effective friction angle",symbol:"φ′",unit:"°",decimals:1,range:[0,60],aliases:["phi","φ","phieff","phiprime","frictionangle","effectivefrictionangle","tregphi","shbgphi"]},
+  {key:"c",name:"Effective cohesion",symbol:"c′",unit:"kPa",decimals:0,range:[0,1000],aliases:["c","ceff","cprime","cohesion","effectivecohesion","tregcoh","shbgpcoh","coeziune","coeziunea","coeziuneefectiva"]},
+  {key:"phi",name:"Effective friction angle",symbol:"φ′",unit:"°",decimals:1,range:[0,60],aliases:["phi","φ","phieff","phiprime","frictionangle","effectivefrictionangle","tregphi","shbgphi","unghidefrecareinterna","unghiuldefrecareinterna","unghidefrecare"]},
   {key:"E",name:"Young's modulus",symbol:"E",unit:"MPa",decimals:0,range:[0,200000],aliases:["e","emod","modulus","emodulus","youngsmodulus","e50"]},
+  {key:"phiCU",name:"Friction angle, consolidated undrained (CU)",symbol:"φcu",unit:"°",decimals:1,range:[0,60],aliases:["phicu","φcu","phiconsolidatnedrenat","unghidefrecarecu"]},
+  {key:"cCU",name:"Cohesion, consolidated undrained (CU)",symbol:"ccu",unit:"kPa",decimals:0,range:[0,1000],aliases:["ccu","coeziunecu","coeziuneconsolidatnedrenat"]},
+  {key:"Eoed",name:"Oedometer modulus",symbol:"Eoed",unit:"MPa",decimals:1,range:[0,1000],aliases:["eoed","eoed200300","eoedometric","moduldedeformatieedometric","moduledometric","moduluedometric"]},
+  {key:"e0",name:"Void ratio",symbol:"e",unit:"",decimals:2,range:[0.1,10],aliases:["e0","voidratio","indiceleporilor","indicelporilor","indiceporilor"]},
+  {key:"porosity",name:"Porosity",symbol:"n",unit:"%",decimals:1,range:[0,100],aliases:["porosity","porozitate","porozitatea"]},
+  {key:"Sr",name:"Degree of saturation",symbol:"Sr",unit:"",decimals:2,range:[0,1.2],aliases:["sr","degreeofsaturation","graddeumiditate","graddesaturatie"]},
+  {key:"IC",name:"Consistency index",symbol:"IC",unit:"",decimals:2,range:[-2,3],aliases:["icons","consistencyindex","indicedeconsistenta","indiceledeconsistenta"]},
+  {key:"clay",name:"Clay fraction",symbol:"A",unit:"%",decimals:0,range:[0,100],aliases:["clay","clayfraction","argila","fractiuneargiloasa"]},
+  {key:"silt",name:"Silt fraction",symbol:"P",unit:"%",decimals:0,range:[0,100],aliases:["silt","siltfraction","praf","fractiuneprafoasa"]},
+  {key:"sand",name:"Sand fraction",symbol:"N",unit:"%",decimals:0,range:[0,100],aliases:["sand","sandfraction","nisip","fractiunenisipoasa"]},
+  {key:"gravel",name:"Gravel fraction",symbol:"Pi",unit:"%",decimals:0,range:[0,100],aliases:["gravel","gravelfraction","pietris","fractiunepietris"]},
   {key:"K0",name:"Earth pressure coefficient at rest",symbol:"K0",unit:"",decimals:2,range:[0.1,4],aliases:["k0","ko","kzero","earthpressurecoefficientatrest","coefficientofearthpressureatrest"]},
   {key:"k",name:"Hydraulic conductivity",symbol:"k",unit:"m/s",decimals:2,range:[1e-14,1],log:true,aliases:["k","ksat","permeability","hydraulicconductivity","ptstk"]},
   {key:"qc",name:"Cone resistance",symbol:"qc",unit:"MPa",decimals:2,range:[0,200],aliases:["qc","qt","coneresistance","conetipresistance","scptres"]},
@@ -52,7 +63,8 @@ export function formatValue(key:string,v:number){
   return v.toLocaleString("en-US",{maximumFractionDigits:p.decimals});
 }
 
-const normalise=(h:string)=>h.toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g,"").replace(/[^a-z0-9α-ω]/g,"");
+// Diacritics are dropped first, so "Umiditate naturală" reads as "umiditatenaturala".
+const normalise=(h:string)=>h.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g,"").replace(/[^a-z0-9α-ω]/g,"");
 const G=9.80665;
 // The property a column header names, with the factor that converts its values to the catalogue unit. A density
 // column (Mg/m³, g/cm³, t/m³ or kg/m³) becomes a unit weight.

@@ -1,3 +1,4 @@
+import {densifyRing,insideRing} from "./kml";
 import {Borehole,GeoProject,UnitDef,Cpt,boreholeDepth,cptDepth} from "./schema";
 import {delaunay,Triangle,XY,triangleArea,uniqueEdges} from "./tin";
 import {TINSurface,GeologicalVolume} from "./volume";
@@ -332,15 +333,25 @@ export function buildGeologicalModel(project:GeoProject,options:{probe?:XY;trian
   let margin=project.margin!==undefined&&Number.isFinite(project.margin)&&project.margin>0?project.margin:0;
   if(!NB)warnings.push(layered.length||project.cpts?.length&&!project.boreholes.length?"No log could be placed: a model needs boreholes with collar coordinates and logged intervals, or CPT layers with units":"No borehole could be placed: a model needs boreholes with collar coordinates and logged intervals");
   else if(logOnlyReason)margin=0;
-  else if(!margin&&(NB<3||!delaunay(nodes).length)){
+  const boundary=project.boundary&&project.boundary.length>=3?project.boundary:undefined;
+  if(boundary&&NB&&!logOnlyReason)margin=0;
+  else if(NB&&!logOnlyReason&&!margin&&(NB<3||!delaunay(nodes).length)){
     margin=defaultMargin(boreholes);
     const [one,many]=fromBoreholes===NB?["borehole","boreholes"]:fromBoreholes?["log","logs"]:["CPT","CPTs"];
     warnings.push(NB===1?`One ${one}: the model extends ${margin} m around it, with flat horizons; set the model extent in the project to change it`
       :NB===2?`Two ${many}: the model extends ${margin} m around them; set the model extent in the project to change it`
       :`All ${many} lie on one line: the model extends ${margin} m to either side; set the model extent in the project to change it`);
   }
-  if(NB&&margin)nodes.push(...frameNodes(nodes.slice(),margin));
-  const coarse=delaunay(nodes);
+  // A site boundary replaces the frame: nodes along it take the horizons from the boreholes as the frame does, and
+  // the triangulation is cut to it.
+  if(NB&&boundary&&!logOnlyReason){
+    let perimeter=0;
+    for(let i=0;i<boundary.length;i++){const a=boundary[i],b=boundary[(i+1)%boundary.length];perimeter+=Math.hypot(b.x-a.x,b.y-a.y)}
+    const holes=nodes.slice();
+    nodes.push(...densifyRing(boundary,Math.max(perimeter/96,0.5)).filter(q=>holes.every(h=>Math.hypot(h.x-q.x,h.y-q.y)>0.05)));
+  }
+  else if(NB&&margin)nodes.push(...frameNodes(nodes.slice(),margin));
+  const coarse=boundary&&NB&&!logOnlyReason?delaunay(nodes).filter(t=>insideRing(boundary,{x:(nodes[t.a].x+nodes[t.b].x+nodes[t.c].x)/3,y:(nodes[t.a].y+nodes[t.b].y+nodes[t.c].y)/3})):delaunay(nodes);
 
   // Horizon elevations at the boreholes (and the frame), before the stratigraphic ordering is enforced.
   const N=nodes.length;
