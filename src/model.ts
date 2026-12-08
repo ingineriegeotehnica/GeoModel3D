@@ -342,13 +342,13 @@ export function buildGeologicalModel(project:GeoProject,options:{probe?:XY;trian
       :NB===2?`Two ${many}: the model extends ${margin} m around them; set the model extent in the project to change it`
       :`All ${many} lie on one line: the model extends ${margin} m to either side; set the model extent in the project to change it`);
   }
-  // A site boundary replaces the frame: nodes along it take the horizons from the boreholes as the frame does, and
+  // A site boundary replaces the frame: nodes along it (about 16, as many as the frame has: more make long thin triangles that shade in stripes) take the horizons from the boreholes as the frame does, and
   // the triangulation is cut to it.
   if(NB&&boundary&&!logOnlyReason){
     let perimeter=0;
     for(let i=0;i<boundary.length;i++){const a=boundary[i],b=boundary[(i+1)%boundary.length];perimeter+=Math.hypot(b.x-a.x,b.y-a.y)}
     const holes=nodes.slice();
-    nodes.push(...densifyRing(boundary,Math.max(perimeter/96,0.5)).filter(q=>holes.every(h=>Math.hypot(h.x-q.x,h.y-q.y)>0.05)));
+    nodes.push(...densifyRing(boundary,Math.max(perimeter/16,0.5)).filter(q=>holes.every(h=>Math.hypot(h.x-q.x,h.y-q.y)>0.05)));
   }
   else if(NB&&margin)nodes.push(...frameNodes(nodes.slice(),margin));
   const coarse=boundary&&NB&&!logOnlyReason?delaunay(nodes).filter(t=>insideRing(boundary,{x:(nodes[t.a].x+nodes[t.b].x+nodes[t.c].x)/3,y:(nodes[t.a].y+nodes[t.b].y+nodes[t.c].y)/3})):delaunay(nodes);
